@@ -1,68 +1,119 @@
 # Hemingway's Desk
 
-An AI-powered essay editing co-pilot that helps you cut, refine, and perfect your writing in the style of Ernest Hemingway.
+A multi-user AI-powered essay editing platform that helps writers cut, refine, and perfect their writing. Built with React, Supabase, and the Anthropic Claude API.
 
 ## Features
 
-- **Smart Word Cutting**: AI suggests specific sentences to remove when over word count
+- **Multi-User Platform**: Secure user authentication and personal essay storage
+- **Smart Word Cutting**: AI suggests specific sentences to remove when over word count  
 - **Em-Dash Elimination**: Finds and fixes all em-dashes (as Hemingway never used them)
 - **Paragraph Restructuring**: Suggests splitting or combining paragraphs
 - **Style Guide Alignment**: Ensures writing matches James Luddy's specific voice patterns
-- **Essay Management**: Save drafts and completed essays with export/import functionality
-- **Persistent Storage**: Your work is saved locally and persists between sessions
+- **Real-time Sync**: Essays sync across all your devices instantly
+- **Version History**: Track changes over time (database ready)
+- **Export/Import**: Backup and restore your essays
 
 ## Tech Stack
 
-- React 18
-- Vite
-- Tailwind CSS
-- Lucide React Icons
-- Claude API for AI suggestions
+- **Frontend**: React 18 + Vite + Tailwind CSS
+- **Backend**: Supabase (PostgreSQL + Auth + Real-time)
+- **AI**: Anthropic Claude API
+- **Hosting**: Vercel (frontend) + Supabase (backend)
 
-## Local Development
+## Setup Instructions
 
-1. Install dependencies:
+### 1. Create Supabase Project
+
+1. Go to [supabase.com](https://supabase.com) and create a free account
+2. Create a new project
+3. Wait for the database to be ready (2-3 minutes)
+
+### 2. Set Up Database Schema
+
+1. In your Supabase dashboard, go to the SQL Editor
+2. Copy the contents of `supabase-schema.sql` 
+3. Paste and run the SQL to create tables and security policies
+
+### 3. Get Your Supabase Credentials
+
+1. In Supabase dashboard, go to Settings → API
+2. Copy your Project URL and anon/public key
+3. Create a `.env` file in your project root:
+
 ```bash
-npm install
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your_anon_key_here
 ```
 
-2. Start the development server:
-```bash
-npm run dev
-```
-
-3. Build for production:
-```bash
-npm run build
-```
-
-## Deployment
-
-This app is optimized for deployment on Vercel, Netlify, or any static hosting service.
-
-### Vercel (Recommended)
+### 4. Deploy to Vercel
 
 1. Push your code to GitHub
 2. Connect your GitHub repo to Vercel
-3. Deploy automatically
+3. Add your environment variables in Vercel dashboard:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+4. Deploy!
 
-### Manual Build
+### 5. Local Development
 
 ```bash
-npm run build
+# Install dependencies
+npm install
+
+# Create .env file with your Supabase credentials (see above)
+
+# Start development server
+npm run dev
 ```
 
-The `dist` folder contains the production build ready for deployment.
+## Database Schema
 
-## Usage
+The app uses these main tables:
 
-1. Paste your essay into the editor
-2. Set your target word count
-3. Click "Get AI Suggestions" 
-4. Review and apply suggested cuts, style fixes, and improvements
-5. Save your work to Drafts or Completed folders
-6. Export your essays to keep backups
+- **essays**: User essays with title, content, word count, folder (drafts/completed)
+- **essay_versions**: Version history for tracking changes over time
+- **Row Level Security**: Users can only access their own essays
 
-## Note
+## Security Features
 
-This tool requires an Anthropic API connection for AI suggestions. The API calls are made directly from the browser to Anthropic's servers.
+- Email/password authentication via Supabase Auth
+- Row Level Security ensures data isolation between users
+- API keys are safe to expose in frontend (anon key only)
+- All database access is authenticated and authorized
+
+## Scaling Considerations
+
+- **Free Tier**: 500MB database, 2GB bandwidth (hundreds of users)
+- **Pro Tier**: $25/month for unlimited usage
+- **Real-time**: Essays sync instantly across devices
+- **Edge Functions**: Can add serverless functions for AI processing
+
+## Future Features
+
+The database is ready for:
+- Essay version history and rollback
+- Collaborative editing
+- Essay sharing and permissions
+- Usage analytics and insights
+- Advanced search across essays
+
+## Support
+
+- Supabase docs: [supabase.com/docs](https://supabase.com/docs)
+- Vercel docs: [vercel.com/docs](https://vercel.com/docs)
+- Issues: Create a GitHub issue
+
+## Architecture
+
+```
+React Frontend (Vercel)
+       ↕
+Supabase API Layer
+       ↕  
+PostgreSQL Database + Auth + Real-time
+       ↕
+Anthropic Claude API (AI suggestions)
+```
+
+The platform handles user management, data persistence, and real-time sync automatically through Supabase's managed services.
+

@@ -1,123 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, Download, Upload, Dices, BookOpen, Cloud, CloudOff, Link, Share2 } from 'lucide-react';
-
-// Simple cloud backup using browser sync + sharable backup links
-class SimpleCloudBackup {
-  constructor() {
-    this.storageKey = 'hemingways-desk-essays';
-    this.backupKey = 'hemingways-desk-backup-id';
-  }
-
-  // Generate a unique backup ID for sharing
-  generateBackupId() {
-    return 'hd-' + Date.now().toString(36) + Math.random().toString(36).substr(2);
-  }
-
-  // Create a shareable backup link using a simple paste service
-  async createShareableBackup(data) {
-    try {
-      const backupId = this.generateBackupId();
-      const backupData = {
-        id: backupId,
-        timestamp: new Date().toISOString(),
-        data: data,
-        appVersion: '1.0.0'
-      };
-
-      // Use a simple paste service like dpaste.com or similar
-      const response = await fetch('https://dpaste.com/api/v2/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          content: JSON.stringify(backupData, null, 2),
-          syntax: 'json',
-          expiry_days: 365
-        })
-      });
-
-      if (response.ok) {
-        const backupUrl = response.url;
-        localStorage.setItem(this.backupKey, JSON.stringify({
-          id: backupId,
-          url: backupUrl,
-          timestamp: new Date().toISOString()
-        }));
-        return backupUrl;
-      }
-      throw new Error('Failed to create backup');
-    } catch (error) {
-      console.error('Backup creation failed:', error);
-      throw error;
-    }
-  }
-
-  // Load data from a backup URL
-  async loadFromBackup(backupUrl) {
-    try {
-      const response = await fetch(backupUrl + '.txt'); // dpaste raw format
-      if (response.ok) {
-        const text = await response.text();
-        const backupData = JSON.parse(text);
-        return backupData.data;
-      }
-      throw new Error('Failed to load backup');
-    } catch (error) {
-      console.error('Backup loading failed:', error);
-      throw error;
-    }
-  }
-
-  // Get stored backup info
-  getStoredBackup() {
-    try {
-      const stored = localStorage.getItem(this.backupKey);
-      return stored ? JSON.parse(stored) : null;
-    } catch (error) {
-      return null;
-    }
-  }
-
-  // Enhanced localStorage with compression and versioning
-  saveLocal(data) {
-    try {
-      const saveData = {
-        version: '1.0.0',
-        timestamp: new Date().toISOString(),
-        data: data
-      };
-      localStorage.setItem(this.storageKey, JSON.stringify(saveData));
-      return true;
-    } catch (error) {
-      console.error('Local save failed:', error);
-      return false;
-    }
-  }
-
-  loadLocal() {
-    try {
-      const stored = localStorage.getItem(this.storageKey);
-      if (stored) {
-        const saveData = JSON.parse(stored);
-        // Handle legacy format
-        if (saveData.data) {
-          return saveData.data;
-        } else if (saveData.drafts && saveData.completed) {
-          return saveData; // Legacy format
-        }
-      }
-      return null;
-    } catch (error) {
-      console.error('Local load failed:', error);
-      return null;
-    }
-  }
-}
-
-const cloudBackup = new SimpleCloudBackup();
+import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, Download, Upload, Dices, BookOpen, LogOut, User } from 'lucide-react';
+import { auth, essays as essaysAPI } from './supabase';
+import AuthComponent from './AuthComponent';
 
 function HemingwaysDesk() {
+  // Authentication State
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(null);
+
   // Curated collection of writing quotes
   const writerQuotes = [
     { quote: "The first draft of anything is shit.", author: "Ernest Hemingway" },
@@ -232,13 +123,118 @@ function HemingwaysDesk() {
   const [currentEssay, setCurrentEssay] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [currentQuote, setCurrentQuote] = useState(0); // Default to Hemingway
-  
-  // Cloud Backup State
-  const [backupUrl, setBackupUrl] = useState('');
-  const [backupLoading, setBackupLoading] = useState(false);
-  const [backupError, setBackupError] = useState(null);
-  const [showBackupModal, setShowBackupModal] = useState(false);
-  const [loadBackupUrl, setLoadBackupUrl] = useState('');
+    { quote: "The first draft of anything is shit.", author: "Ernest Hemingway" },
+    { quote: "There is nothing to writing. All you do is sit down at a typewriter and bleed.", author: "Ernest Hemingway" },
+    { quote: "Write drunk, edit sober.", author: "Ernest Hemingway" },
+    { quote: "You can't wait for inspiration. You have to go after it with a club.", author: "Jack London" },
+    { quote: "Start writing, no matter what. The water does not flow until the faucet is turned on.", author: "Louis L'Amour" },
+    { quote: "If there's a book that you want to read, but it hasn't been written yet, then you must write it.", author: "Toni Morrison" },
+    { quote: "We write to taste life twice, in the moment and in retrospect.", author: "Anaïs Nin" },
+    { quote: "Either write something worth reading or do something worth writing.", author: "Benjamin Franklin" },
+    { quote: "The scariest moment is always just before you start.", author: "Stephen King" },
+    { quote: "You don't start out writing good stuff. You start out writing crap and thinking it's good stuff, and then gradually you get better at it.", author: "Octavia Butler" },
+    { quote: "Writing is an exploration. You start from nothing and learn as you go.", author: "E.L. Doctorow" },
+    { quote: "No tears in the writer, no tears in the reader. No surprise in the writer, no surprise in the reader.", author: "Robert Frost" },
+    { quote: "The first draft is just you telling yourself the story.", author: "Terry Pratchett" },
+    { quote: "Write what disturbs you, what you fear, what you have not been willing to speak about.", author: "Natalie Goldberg" },
+    { quote: "A writer is someone for whom writing is more difficult than it is for other people.", author: "Thomas Mann" },
+    { quote: "Writing is rewriting. A writer must learn to deepen characters, trim writing, intensify scenes.", author: "Pearl S. Buck" },
+    { quote: "The difference between the right word and the almost right word is the difference between lightning and a lightning bug.", author: "Mark Twain" },
+    { quote: "Words are sacred. They deserve respect. If you get the right ones, in the right order, you can nudge the world a little.", author: "Tom Stoppard" },
+    { quote: "I write to give myself strength. I write to be the characters that I am not. I write to explore all the things I'm afraid of.", author: "Joss Whedon" },
+    { quote: "If you want to be a writer, you must do two things above all others: read a lot and write a lot.", author: "Stephen King" },
+    { quote: "Easy reading is damn hard writing.", author: "Nathaniel Hawthorne" },
+    { quote: "Writing is the only thing that when I do it, I don't feel I should be doing something else.", author: "Gloria Steinem" },
+    { quote: "The role of a writer is not to say what we can all say, but what we are unable to say.", author: "Anaïs Nin" },
+    { quote: "A writer is a world trapped in a person.", author: "Victor Hugo" },
+    { quote: "Description begins in the writer's imagination but should finish in the reader's.", author: "Stephen King" },
+    { quote: "Writing is the painting of the voice.", author: "Voltaire" },
+    { quote: "You must stay drunk on writing so reality cannot destroy you.", author: "Ray Bradbury" },
+    { quote: "Write hard and clear about what hurts.", author: "Ernest Hemingway" },
+    { quote: "The purpose of a writer is to keep civilization from destroying itself.", author: "Albert Camus" },
+    { quote: "I can shake off everything as I write; my sorrows disappear, my courage is reborn.", author: "Anne Frank" },
+    { quote: "Writing is a struggle against silence.", author: "Carlos Fuentes" },
+    { quote: "Lock up your libraries if you like; but there is no gate, no lock, no bolt that you can set upon the freedom of my mind.", author: "Virginia Woolf" },
+    { quote: "Writing is an act of faith, not a trick of grammar.", author: "E.B. White" },
+    { quote: "Every secret of a writer's soul, every experience of their life, is written into their work.", author: "Virginia Woolf" },
+    { quote: "The best time for planning a book is while you're doing the dishes.", author: "Agatha Christie" },
+    { quote: "I write because I don't know what I think until I read what I say.", author: "Flannery O'Connor" },
+    { quote: "Fill your paper with the breathings of your heart.", author: "William Wordsworth" },
+    { quote: "Writing is a socially acceptable form of schizophrenia.", author: "E.L. Doctorow" },
+    { quote: "The beautiful part of writing is that you don't have to get it right the first time, unlike, say, a brain surgeon.", author: "Robert Cormier" },
+    { quote: "I write to discover what I know.", author: "Flannery O'Connor" },
+    { quote: "Being a good writer is 3% talent, 97% not being distracted by the internet.", author: "Anonymous" },
+    { quote: "Substitute 'damn' every time you're inclined to write 'very'; your editor will delete it and the writing will be just as it should be.", author: "Mark Twain" },
+    { quote: "Don't tell me the moon is shining; show me the glint of light on broken glass.", author: "Anton Chekhov" },
+    { quote: "The best way to become a better writer is to become a better person.", author: "William Zinsser" },
+    { quote: "I try to leave out the parts that people skip.", author: "Elmore Leonard" },
+    { quote: "Good writing is supposed to evoke sensation in the reader—not the fact that it is raining, but the feeling of being rained upon.", author: "E.L. Doctorow" },
+    { quote: "Writing is thinking. To write well is to think clearly. That's why it's so hard.", author: "David McCullough" },
+    { quote: "The road to hell is paved with adverbs.", author: "Stephen King" },
+    { quote: "Write what you know. That should leave you with a lot of free time.", author: "Howard Nemerov" },
+    { quote: "A word after a word after a word is power.", author: "Margaret Atwood" },
+    { quote: "Stories are light. Light is precious in a world so dark. Begin at the beginning. Tell a story. Make some light.", author: "Kate DiCamillo" },
+    { quote: "Writing is not life, but I think that sometimes it can be a way back to life.", author: "Stephen King" },
+    { quote: "One day I will find the right words, and they will be simple.", author: "Jack Kerouac" },
+    { quote: "Writers are not just people who sit down and write. They hazard themselves.", author: "Maya Angelou" },
+    { quote: "There is no greater agony than bearing an untold story inside you.", author: "Maya Angelou" },
+    { quote: "The writer's job is not to judge but to understand.", author: "Ernest Hemingway" },
+    { quote: "Write your story as it needs to be written. Write it honestly, and tell it as best you can.", author: "Neil Gaiman" },
+    { quote: "The greatest part of a writer's time is spent in reading, in order to write; a man will turn over half a library to make one book.", author: "Samuel Johnson" },
+    { quote: "Writing is its own reward.", author: "Henry Miller" },
+    { quote: "A blank piece of paper is God's way of telling us how hard it is to be God.", author: "Sidney Sheldon" },
+    { quote: "If you don't have time to read, you don't have the time (or the tools) to write. Simple as that.", author: "Stephen King" },
+    { quote: "Write only if you cannot live without writing. Write only what you alone can write.", author: "Elie Wiesel" },
+    { quote: "You can always edit a bad page. You can't edit a blank page.", author: "Jodi Picoult" },
+    { quote: "The writer must believe that what they are doing is the most important thing in the world.", author: "John Steinbeck" },
+    { quote: "A professional writer is an amateur who didn't quit.", author: "Richard Bach" },
+    { quote: "There are three rules for writing a novel. Unfortunately, no one knows what they are.", author: "W. Somerset Maugham" },
+    { quote: "I love deadlines. I love the whooshing noise they make as they go by.", author: "Douglas Adams" },
+    { quote: "Any word you have to hunt for in a thesaurus is the wrong word.", author: "Stephen King" },
+    { quote: "If it sounds like writing, I rewrite it.", author: "Elmore Leonard" },
+    { quote: "In writing, you must kill all your darlings.", author: "William Faulkner" },
+    { quote: "The most valuable of all talents is that of never using two words when one will do.", author: "Thomas Jefferson" },
+    { quote: "A writer who waits for ideal conditions under which to work will die without putting a word on paper.", author: "E.B. White" },
+    { quote: "Writing is a lot easier if you have something to say.", author: "Sholem Asch" },
+    { quote: "Read, read, read. Read everything—trash, classics, good and bad, and see how they do it.", author: "William Faulkner" },
+    { quote: "Don't wait for the muse. She has a lousy work ethic. Writers just write.", author: "Barbara Kingsolver" },
+    { quote: "Writing is like driving at night in the fog. You can only see as far as your headlights, but you can make the whole trip that way.", author: "E.L. Doctorow" },
+    { quote: "The pages are still blank, but there is a miraculous feeling of the words being there, written in invisible ink and clamoring to become visible.", author: "Vladimir Nabokov" },
+    { quote: "Writing a novel is like driving a car at night. You can see only as far as your headlights, but you can make the whole trip that way.", author: "E.L. Doctorow" },
+    { quote: "To produce a mighty book, you must choose a mighty theme.", author: "Herman Melville" },
+    { quote: "If you want to change the world, pick up your pen and write.", author: "Martin Luther" },
+    { quote: "The art of writing is the art of discovering what you believe.", author: "Gustave Flaubert" },
+    { quote: "Writing is a form of therapy; sometimes I wonder how all those who do not write compose or paint can manage to escape the madness.", author: "Graham Greene" },
+    { quote: "Write what should not be forgotten.", author: "Isabel Allende" },
+    { quote: "Tears are words that need to be written.", author: "Paulo Coelho" },
+    { quote: "Words have no power to impress the mind without the exquisite horror of their reality.", author: "Edgar Allan Poe" },
+    { quote: "Writing is easy. All you have to do is cross out the wrong words.", author: "Mark Twain" },
+    { quote: "The only kind of writing is rewriting.", author: "Ernest Hemingway" },
+    { quote: "If you tell the truth, you don't have to remember anything.", author: "Mark Twain" },
+    { quote: "The writer's job is to get the main character up a tree, and then once they are up there, throw rocks at them.", author: "Vladimir Nabokov" },
+    { quote: "Writing is the struggle to understand.", author: "Gabriel García Márquez" },
+    { quote: "We are all apprentices in a craft where no one ever becomes a master.", author: "Ernest Hemingway" },
+    { quote: "The worst enemy to creativity is self-doubt.", author: "Sylvia Plath" },
+    { quote: "You fail only if you stop writing.", author: "Ray Bradbury" },
+    { quote: "Get it down. Take chances. It may be bad, but it's the only way you can do anything really good.", author: "William Faulkner" },
+    { quote: "Writing is a way of talking without being interrupted.", author: "Jules Renard" },
+    { quote: "There is nothing to writing. All you do is sit down and bleed.", author: "Ernest Hemingway" },
+    { quote: "Writing is like sex. First you do it for love, then you do it for your friends, and then you do it for money.", author: "Virginia Woolf" },
+    { quote: "The pen is the tongue of the mind.", author: "Miguel de Cervantes" },
+    { quote: "Better to write for yourself and have no public, than to write for the public and have no self.", author: "Cyril Connolly" },
+    { quote: "A writer is someone who has taught their mind to misbehave.", author: "Oscar Wilde" },
+    { quote: "Don't bend; don't water it down; don't try to make it logical; don't edit your own soul according to the fashion.", author: "Franz Kafka" },
+    { quote: "Writing comes more easily if you have something to say.", author: "Sholem Asch" }
+  ];
+
+  // Essay Management State
+  const [essays, setEssays] = useState({
+    drafts: [],
+    completed: []
+  });
+  const [currentEssay, setCurrentEssay] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [currentQuote, setCurrentQuote] = useState(0); // Default to Hemingway
   
   // Editing State
   const [essay, setEssay] = useState('');
@@ -258,24 +254,72 @@ function HemingwaysDesk() {
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [saveToFolder, setSaveToFolder] = useState('drafts');
 
-  // Load essays from enhanced localStorage on mount
+  // Initialize authentication and load user data
   useEffect(() => {
-    const saved = cloudBackup.loadLocal();
-    if (saved) {
-      setEssays(saved);
-    }
+    let authSubscription;
 
-    // Check if there's a stored backup URL
-    const storedBackup = cloudBackup.getStoredBackup();
-    if (storedBackup) {
-      setBackupUrl(storedBackup.url);
-    }
+    const initializeAuth = async () => {
+      try {
+        // Check if user is already logged in
+        const { data: { user } } = await auth.getUser();
+        
+        if (user) {
+          setUser(user);
+          await loadUserEssays();
+        }
+        
+        // Listen for auth state changes
+        authSubscription = auth.onAuthStateChange(async (event, session) => {
+          if (session?.user) {
+            setUser(session.user);
+            await loadUserEssays();
+          } else {
+            setUser(null);
+            setEssays({ drafts: [], completed: [] });
+          }
+        });
+        
+      } catch (error) {
+        console.error('Auth initialization error:', error);
+        setAuthError('Failed to initialize authentication');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    initializeAuth();
+
+    // Cleanup subscription on unmount
+    return () => {
+      if (authSubscription && typeof authSubscription.unsubscribe === 'function') {
+        authSubscription.unsubscribe();
+      }
+    };
   }, []);
 
-  // Save essays to enhanced localStorage whenever they change
-  useEffect(() => {
-    cloudBackup.saveLocal(essays);
-  }, [essays]);
+  // Load user's essays from Supabase
+  const loadUserEssays = async () => {
+    try {
+      const { data, error } = await essaysAPI.getAll();
+      
+      if (error) {
+        console.error('Error loading essays:', error);
+        setAuthError('Failed to load essays');
+        return;
+      }
+
+      // Group essays by folder
+      const groupedEssays = {
+        drafts: data?.filter(essay => essay.folder === 'drafts') || [],
+        completed: data?.filter(essay => essay.folder === 'completed') || []
+      };
+      
+      setEssays(groupedEssays);
+    } catch (error) {
+      console.error('Error loading essays:', error);
+      setAuthError('Failed to load essays');
+    }
+  };
 
   // Track unsaved changes
   useEffect(() => {
@@ -307,67 +351,280 @@ function HemingwaysDesk() {
   const currentWordCount = countWords(essay);
   const wordsToRemove = Math.max(0, currentWordCount - targetWordCount);
 
-  // Cloud Backup Functions
-  const createBackup = async () => {
-    setBackupLoading(true);
-    setBackupError(null);
-    
+  // Authentication functions
+  const handleSignOut = async () => {
     try {
-      const backupUrl = await cloudBackup.createShareableBackup(essays);
-      setBackupUrl(backupUrl);
-      setShowBackupModal(true);
+      await auth.signOut();
+      setUser(null);
+      setEssays({ drafts: [], completed: [] });
+      setCurrentEssay(null);
     } catch (error) {
-      setBackupError('Failed to create backup: ' + error.message);
-    } finally {
-      setBackupLoading(false);
-    }
-  };
-
-  const loadFromBackup = async () => {
-    if (!loadBackupUrl.trim()) {
-      setBackupError('Please enter a backup URL');
-      return;
-    }
-
-    setBackupLoading(true);
-    setBackupError(null);
-    
-    try {
-      const backupData = await cloudBackup.loadFromBackup(loadBackupUrl);
-      if (backupData) {
-        const shouldMerge = essays.drafts.length > 0 || essays.completed.length > 0;
-        if (shouldMerge) {
-          const merge = confirm('You have existing essays. Merge with backup (OK) or replace with backup (Cancel)?');
-          if (merge) {
-            setEssays({
-              drafts: [...essays.drafts, ...backupData.drafts],
-              completed: [...essays.completed, ...backupData.completed]
-            });
-          } else {
-            setEssays(backupData);
-          }
-        } else {
-          setEssays(backupData);
-        }
-        setLoadBackupUrl('');
-      }
-    } catch (error) {
-      setBackupError('Failed to load backup: ' + error.message);
-    } finally {
-      setBackupLoading(false);
-    }
-  };
-
-  const copyBackupUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(backupUrl);
-      // Brief success indication could be added here
-    } catch (err) {
-      console.error('Failed to copy backup URL:', err);
+      console.error('Sign out error:', error);
+      setAuthError('Failed to sign out');
     }
   };
 
   // Essay Management Functions
+  const createNewEssay = () => {
+    if (unsavedChanges) {
+      if (!confirm('You have unsaved changes. Create new essay anyway?')) {
+        return;
+      }
+    }
+    setCurrentEssay(null);
+    setEssay('');
+    setEssayVolume('');
+    setEssayNumber('');
+    setEssayTitle('');
+    setEssaySubtitle('');
+    setTargetWordCount(500);
+    setSuggestions(null);
+    setUnsavedChanges(false);
+  };
+
+  const saveEssay = () => {
+    if (!essay.trim()) {
+      setError('Cannot save an empty essay');
+      return;
+    }
+    setShowSaveModal(true);
+  };
+
+  const confirmSave = async () => {
+    const essayData = {
+      volume: essayVolume,
+      number: essayNumber,
+      title: essayTitle || 'Untitled Essay',
+      subtitle: essaySubtitle,
+      content: essay,
+      target_word_count: targetWordCount,
+      word_count: currentWordCount,
+      folder: currentEssay?.folder || saveToFolder,
+      updated_at: new Date().toISOString()
+    };
+
+    try {
+      if (currentEssay) {
+        // Update existing essay
+        const { data, error } = await essaysAPI.update(currentEssay.id, essayData);
+        if (error) throw error;
+        
+        const updatedEssay = data[0];
+        setCurrentEssay(updatedEssay);
+        
+        // Update local state
+        setEssays(prev => {
+          const newEssays = { ...prev };
+          const oldFolder = currentEssay.folder;
+          const newFolder = updatedEssay.folder;
+          
+          if (oldFolder !== newFolder) {
+            // Moving to different folder
+            newEssays[oldFolder] = newEssays[oldFolder].filter(e => e.id !== currentEssay.id);
+            newEssays[newFolder] = [...newEssays[newFolder], updatedEssay];
+          } else {
+            // Updating in same folder
+            newEssays[newFolder] = newEssays[newFolder].map(e => 
+              e.id === currentEssay.id ? updatedEssay : e
+            );
+          }
+          
+          return newEssays;
+        });
+      } else {
+        // Create new essay
+        const { data, error } = await essaysAPI.create(essayData);
+        if (error) throw error;
+        
+        const newEssay = data[0];
+        setCurrentEssay(newEssay);
+        
+        // Update local state
+        setEssays(prev => ({
+          ...prev,
+          [newEssay.folder]: [...prev[newEssay.folder], newEssay]
+        }));
+      }
+      
+      setUnsavedChanges(false);
+      setShowSaveModal(false);
+    } catch (error) {
+      console.error('Save error:', error);
+      setError('Failed to save essay: ' + error.message);
+    }
+  };
+
+  const loadEssay = (essayData) => {
+    if (unsavedChanges) {
+      if (!confirm('You have unsaved changes. Load this essay anyway?')) {
+        return;
+      }
+    }
+    setCurrentEssay(essayData);
+    setEssay(essayData.content);
+    setEssayVolume(essayData.volume || '');
+    setEssayNumber(essayData.number || '');
+    setEssayTitle(essayData.title);
+    setEssaySubtitle(essayData.subtitle || '');
+    setTargetWordCount(essayData.target_word_count || 500);
+    setSuggestions(null);
+    setUnsavedChanges(false);
+  };
+
+  const deleteEssay = async (folder, essayId) => {
+    if (!confirm('Are you sure you want to delete this essay? This cannot be undone.')) {
+      return;
+    }
+    
+    try {
+      const { error } = await essaysAPI.delete(essayId);
+      if (error) throw error;
+      
+      // Update local state
+      setEssays(prev => ({
+        ...prev,
+        [folder]: prev[folder].filter(e => e.id !== essayId)
+      }));
+      
+      if (currentEssay?.id === essayId) {
+        createNewEssay();
+      }
+    } catch (error) {
+      console.error('Delete error:', error);
+      setError('Failed to delete essay: ' + error.message);
+    }
+  };
+
+  const moveEssay = async (essayId, fromFolder, toFolder) => {
+    try {
+      const { data, error } = await essaysAPI.update(essayId, { folder: toFolder });
+      if (error) throw error;
+      
+      const updatedEssay = data[0];
+      
+      // Update local state
+      setEssays(prev => ({
+        ...prev,
+        [fromFolder]: prev[fromFolder].filter(e => e.id !== essayId),
+        [toFolder]: [...prev[toFolder], updatedEssay]
+      }));
+      
+      if (currentEssay?.id === essayId) {
+        setCurrentEssay(prev => ({ ...prev, folder: toFolder }));
+      }
+    } catch (error) {
+      console.error('Move error:', error);
+      setError('Failed to move essay: ' + error.message);
+    }
+  };
+
+  const exportEssays = () => {
+    // Convert to the format expected by the import function
+    const exportData = {
+      drafts: essays.drafts.map(essay => ({
+        id: essay.id,
+        volume: essay.volume,
+        number: essay.number,
+        title: essay.title,
+        subtitle: essay.subtitle,
+        content: essay.content,
+        targetWordCount: essay.target_word_count,
+        wordCount: essay.word_count,
+        lastModified: essay.updated_at,
+        folder: essay.folder
+      })),
+      completed: essays.completed.map(essay => ({
+        id: essay.id,
+        volume: essay.volume,
+        number: essay.number,
+        title: essay.title,
+        subtitle: essay.subtitle,
+        content: essay.content,
+        targetWordCount: essay.target_word_count,
+        wordCount: essay.word_count,
+        lastModified: essay.updated_at,
+        folder: essay.folder
+      }))
+    };
+    
+    const dataStr = JSON.stringify(exportData, null, 2);
+    const dataBlob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(dataBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `hemingways-desk-essays-${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const importEssays = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const imported = JSON.parse(e.target.result);
+        
+        // Validate the structure
+        if (imported.drafts && imported.completed && 
+            Array.isArray(imported.drafts) && Array.isArray(imported.completed)) {
+          
+          const shouldMerge = essays.drafts.length > 0 || essays.completed.length > 0;
+          let importData = imported;
+          
+          if (shouldMerge) {
+            const merge = confirm('You have existing essays. Merge with imported essays (OK) or replace all essays (Cancel)?');
+            if (!merge) {
+              importData = imported;
+            } else {
+              importData = {
+                drafts: [...essays.drafts, ...imported.drafts],
+                completed: [...essays.completed, ...imported.completed]
+              };
+            }
+          }
+          
+          // Save imported essays to Supabase
+          const allImportedEssays = [...importData.drafts, ...importData.completed];
+          
+          for (const essay of allImportedEssays) {
+            const essayData = {
+              volume: essay.volume,
+              number: essay.number,
+              title: essay.title,
+              subtitle: essay.subtitle,
+              content: essay.content,
+              target_word_count: essay.targetWordCount || essay.target_word_count,
+              word_count: essay.wordCount || essay.word_count,
+              folder: essay.folder
+            };
+            
+            try {
+              await essaysAPI.create(essayData);
+            } catch (error) {
+              console.error('Error importing essay:', error);
+            }
+          }
+          
+          // Reload essays from database
+          await loadUserEssays();
+          alert('Essays imported successfully!');
+        } else {
+          alert('Invalid file format. Please select a valid Hemingway\'s Desk export file.');
+        }
+      } catch (err) {
+        console.error('Import error:', err);
+        alert('Failed to import essays. The file may be corrupted.');
+      }
+    };
+    reader.readAsText(file);
+    
+    // Reset the input so the same file can be imported again if needed
+    event.target.value = '';
+  };
   const createNewEssay = () => {
     if (unsavedChanges) {
       if (!confirm('You have unsaved changes. Create new essay anyway?')) {
@@ -787,6 +1044,20 @@ In conclusion, while social media offers powerful tools for connection and commu
     setCurrentQuote(newIndex);
   };
 
+  // Show authentication screen if not logged in
+  if (!user) {
+    return loading ? (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-4 border-indigo-200 border-t-indigo-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading...</p>
+        </div>
+      </div>
+    ) : (
+      <AuthComponent onAuthSuccess={setUser} />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex">
       {/* Sidebar */}
@@ -803,6 +1074,31 @@ In conclusion, while social media offers powerful tools for connection and commu
                 <X size={20} />
               </button>
             </div>
+            
+            {/* User Info */}
+            <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-3 mb-4 border border-indigo-200">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <User size={18} className="text-indigo-600" />
+                  <div>
+                    <p className="text-sm font-semibold text-gray-800 truncate">
+                      {user.email}
+                    </p>
+                    <p className="text-xs text-gray-600">
+                      {essays.drafts.length + essays.completed.length} essays
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={handleSignOut}
+                  className="p-1.5 hover:bg-red-100 text-red-600 rounded-lg transition-colors"
+                  title="Sign out"
+                >
+                  <LogOut size={16} />
+                </button>
+              </div>
+            </div>
+            
             <button
               onClick={createNewEssay}
               className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-2.5 rounded-xl font-semibold hover:from-indigo-700 hover:to-purple-700 transition-all flex items-center justify-center gap-2 mb-3 shadow-md hover:shadow-lg"
@@ -811,79 +1107,28 @@ In conclusion, while social media offers powerful tools for connection and commu
               New Essay
             </button>
             
-            {/* Backup and Local Export/Import */}
-            <div className="space-y-3">
-              {/* Cloud Backup Section */}
-              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-3 border border-blue-200">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Cloud size={16} className="text-blue-600" />
-                    <span className="text-sm font-semibold text-gray-700">Cloud Backup</span>
-                  </div>
-                  {backupLoading && (
-                    <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
-                  )}
+            {/* Export/Import Buttons */}
+            <div className="flex gap-2">
+              <button
+                onClick={exportEssays}
+                className="flex-1 bg-gray-100 text-gray-700 py-2 rounded-xl text-sm font-medium hover:bg-gray-200 transition-all flex items-center justify-center gap-1.5 shadow-sm hover:shadow"
+                title="Export all essays to file"
+              >
+                <Download size={16} />
+                Export
+              </button>
+              <label className="flex-1">
+                <input
+                  type="file"
+                  accept=".json"
+                  onChange={importEssays}
+                  className="hidden"
+                />
+                <div className="bg-gray-100 text-gray-700 py-2 rounded-xl text-sm font-medium hover:bg-gray-200 transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm hover:shadow">
+                  <Upload size={16} />
+                  Import
                 </div>
-                
-                <div className="space-y-2">
-                  <div className="flex gap-1">
-                    <button
-                      onClick={createBackup}
-                      disabled={backupLoading}
-                      className="flex-1 bg-blue-500 text-white py-1.5 rounded-lg text-xs font-medium hover:bg-blue-600 transition-all flex items-center justify-center gap-1 disabled:opacity-50"
-                      title="Create shareable backup"
-                    >
-                      <Share2 size={12} />
-                      Create Backup
-                    </button>
-                  </div>
-                  
-                  <div className="space-y-1">
-                    <input
-                      type="text"
-                      placeholder="Paste backup URL to restore..."
-                      value={loadBackupUrl}
-                      onChange={(e) => setLoadBackupUrl(e.target.value)}
-                      className="w-full px-2 py-1.5 text-xs border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                    />
-                    <button
-                      onClick={loadFromBackup}
-                      disabled={backupLoading || !loadBackupUrl.trim()}
-                      className="w-full bg-green-500 text-white py-1.5 rounded-lg text-xs font-medium hover:bg-green-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      Restore from Backup
-                    </button>
-                  </div>
-                </div>
-                
-                {backupError && (
-                  <p className="text-xs text-red-600 mt-2">{backupError}</p>
-                )}
-              </div>
-
-              {/* Local Export/Import */}
-              <div className="flex gap-2">
-                <button
-                  onClick={exportEssays}
-                  className="flex-1 bg-gray-100 text-gray-700 py-2 rounded-xl text-sm font-medium hover:bg-gray-200 transition-all flex items-center justify-center gap-1.5 shadow-sm hover:shadow"
-                  title="Export all essays to file"
-                >
-                  <Download size={16} />
-                  Export
-                </button>
-                <label className="flex-1">
-                  <input
-                    type="file"
-                    accept=".json"
-                    onChange={importEssays}
-                    className="hidden"
-                  />
-                  <div className="bg-gray-100 text-gray-700 py-2 rounded-xl text-sm font-medium hover:bg-gray-200 transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm hover:shadow">
-                    <Upload size={16} />
-                    Import
-                  </div>
-                </label>
-              </div>
+              </label>
             </div>
           </div>
 
@@ -1672,69 +1917,81 @@ In conclusion, while social media offers powerful tools for connection and commu
             </div>
             <div className="border-t border-gray-200 pt-4">
               <p className="text-xs text-gray-600 text-center leading-relaxed">
-                <span className="font-semibold text-gray-700">💾 Multi-Device Access:</span> Use <span className="font-medium bg-blue-100 px-2 py-0.5 rounded">Create Backup</span> to generate a shareable URL, then restore on any device. Works across phones, tablets, and computers!
+                <span className="font-semibold text-gray-700">💾 Persistence:</span> Use <span className="font-medium bg-gray-100 px-2 py-0.5 rounded">Export</span> to save your essays as a file, then <span className="font-medium bg-gray-100 px-2 py-0.5 rounded">Import</span> to restore them later. Your work is never lost!
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Backup URL Modal */}
-      {showBackupModal && backupUrl && (
+      {/* Save Modal */}
+      {showSaveModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-lg w-full border border-gray-200 animate-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full border border-gray-200 animate-in zoom-in-95 duration-200">
             <h3 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-2">
-              <Cloud size={24} className="text-blue-600" />
-              Backup Created Successfully
+              <Save size={24} className="text-indigo-600" />
+              Save Essay
             </h3>
             
             <div className="mb-6">
-              <p className="text-gray-600 mb-4">
-                Your essays have been backed up to the cloud. Save this URL to restore your essays from any device:
+              <label className="block text-sm font-semibold text-gray-700 mb-3">
+                Save to:
+              </label>
+              <div className="space-y-3">
+                <label className="flex items-center p-4 border-2 rounded-xl cursor-pointer hover:bg-gray-50 transition-all group">
+                  <input
+                    type="radio"
+                    name="folder"
+                    value="drafts"
+                    checked={saveToFolder === 'drafts'}
+                    onChange={(e) => setSaveToFolder(e.target.value)}
+                    className="mr-3 w-4 h-4 text-amber-600 focus:ring-2 focus:ring-amber-500"
+                  />
+                  <FolderOpen size={22} className="text-amber-500 mr-3 group-hover:scale-110 transition-transform" />
+                  <span className="font-semibold text-gray-800">Drafts</span>
+                </label>
+                <label className="flex items-center p-4 border-2 rounded-xl cursor-pointer hover:bg-gray-50 transition-all group">
+                  <input
+                    type="radio"
+                    name="folder"
+                    value="completed"
+                    checked={saveToFolder === 'completed'}
+                    onChange={(e) => setSaveToFolder(e.target.value)}
+                    className="mr-3 w-4 h-4 text-green-600 focus:ring-2 focus:ring-green-500"
+                  />
+                  <Folder size={22} className="text-green-500 mr-3 group-hover:scale-110 transition-transform" />
+                  <span className="font-semibold text-gray-800">Completed</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="mb-6 p-4 bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl border border-gray-200">
+              <p className="text-sm text-gray-600 mb-2 font-medium">Essay will be saved as:</p>
+              <p className="font-semibold text-gray-900 text-lg">
+                {essayVolume && `Vol ${essayVolume} `}
+                {essayNumber && `#${essayNumber}`}
+                {(essayVolume || essayNumber) && ' - '}
+                {essayTitle || 'Untitled Essay'}
+                {essaySubtitle && `: ${essaySubtitle}`}
               </p>
-              
-              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 mb-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-gray-500 mb-1">Backup URL:</p>
-                    <p className="text-sm font-mono bg-white px-3 py-2 rounded border break-all">
-                      {backupUrl}
-                    </p>
-                  </div>
-                  <button
-                    onClick={copyBackupUrl}
-                    className="flex-shrink-0 bg-blue-100 hover:bg-blue-200 text-blue-700 p-2 rounded-lg transition-all"
-                    title="Copy URL"
-                  >
-                    <Copy size={18} />
-                  </button>
-                </div>
-              </div>
-              
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                <div className="flex items-start gap-2">
-                  <AlertCircle size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
-                  <div className="text-sm text-amber-800">
-                    <p className="font-semibold mb-1">Important:</p>
-                    <p>Keep this URL safe! It's the only way to restore this backup. The backup will be available for 1 year.</p>
-                  </div>
-                </div>
-              </div>
+              <p className="text-xs text-gray-500 mt-2 flex items-center gap-1">
+                <FileText size={12} />
+                {currentWordCount} words
+              </p>
             </div>
 
             <div className="flex gap-3">
               <button
-                onClick={copyBackupUrl}
-                className="flex-1 bg-blue-500 text-white py-3 rounded-xl hover:bg-blue-600 transition-all shadow-lg hover:shadow-xl font-semibold flex items-center justify-center gap-2"
-              >
-                <Copy size={18} />
-                Copy URL
-              </button>
-              <button
-                onClick={() => setShowBackupModal(false)}
+                onClick={() => setShowSaveModal(false)}
                 className="flex-1 px-4 py-3 border-2 border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition-all font-medium"
               >
-                Close
+                Cancel
+              </button>
+              <button
+                onClick={confirmSave}
+                className="flex-1 px-4 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl hover:from-indigo-700 hover:to-purple-700 transition-all shadow-lg hover:shadow-xl font-semibold"
+              >
+                Save Essay
               </button>
             </div>
           </div>
