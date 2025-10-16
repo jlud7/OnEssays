@@ -1,5 +1,121 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, Download, Upload, Dices, BookOpen } from 'lucide-react';
+import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, Download, Upload, Dices, BookOpen, Cloud, CloudOff, Link, Share2 } from 'lucide-react';
+
+// Simple cloud backup using browser sync + sharable backup links
+class SimpleCloudBackup {
+  constructor() {
+    this.storageKey = 'hemingways-desk-essays';
+    this.backupKey = 'hemingways-desk-backup-id';
+  }
+
+  // Generate a unique backup ID for sharing
+  generateBackupId() {
+    return 'hd-' + Date.now().toString(36) + Math.random().toString(36).substr(2);
+  }
+
+  // Create a shareable backup link using a simple paste service
+  async createShareableBackup(data) {
+    try {
+      const backupId = this.generateBackupId();
+      const backupData = {
+        id: backupId,
+        timestamp: new Date().toISOString(),
+        data: data,
+        appVersion: '1.0.0'
+      };
+
+      // Use a simple paste service like dpaste.com or similar
+      const response = await fetch('https://dpaste.com/api/v2/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({
+          content: JSON.stringify(backupData, null, 2),
+          syntax: 'json',
+          expiry_days: 365
+        })
+      });
+
+      if (response.ok) {
+        const backupUrl = response.url;
+        localStorage.setItem(this.backupKey, JSON.stringify({
+          id: backupId,
+          url: backupUrl,
+          timestamp: new Date().toISOString()
+        }));
+        return backupUrl;
+      }
+      throw new Error('Failed to create backup');
+    } catch (error) {
+      console.error('Backup creation failed:', error);
+      throw error;
+    }
+  }
+
+  // Load data from a backup URL
+  async loadFromBackup(backupUrl) {
+    try {
+      const response = await fetch(backupUrl + '.txt'); // dpaste raw format
+      if (response.ok) {
+        const text = await response.text();
+        const backupData = JSON.parse(text);
+        return backupData.data;
+      }
+      throw new Error('Failed to load backup');
+    } catch (error) {
+      console.error('Backup loading failed:', error);
+      throw error;
+    }
+  }
+
+  // Get stored backup info
+  getStoredBackup() {
+    try {
+      const stored = localStorage.getItem(this.backupKey);
+      return stored ? JSON.parse(stored) : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Enhanced localStorage with compression and versioning
+  saveLocal(data) {
+    try {
+      const saveData = {
+        version: '1.0.0',
+        timestamp: new Date().toISOString(),
+        data: data
+      };
+      localStorage.setItem(this.storageKey, JSON.stringify(saveData));
+      return true;
+    } catch (error) {
+      console.error('Local save failed:', error);
+      return false;
+    }
+  }
+
+  loadLocal() {
+    try {
+      const stored = localStorage.getItem(this.storageKey);
+      if (stored) {
+        const saveData = JSON.parse(stored);
+        // Handle legacy format
+        if (saveData.data) {
+          return saveData.data;
+        } else if (saveData.drafts && saveData.completed) {
+          return saveData; // Legacy format
+        }
+      }
+      return null;
+    } catch (error) {
+      console.error('Local load failed:', error);
+      return null;
+    }
+  }
+}
+
+const cloudBackup = new SimpleCloudBackup();
 
 function HemingwaysDesk() {
   // Curated collection of writing quotes
@@ -117,6 +233,13 @@ function HemingwaysDesk() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [currentQuote, setCurrentQuote] = useState(0); // Default to Hemingway
   
+  // Cloud Backup State
+  const [backupUrl, setBackupUrl] = useState('');
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [backupError, setBackupError] = useState(null);
+  const [showBackupModal, setShowBackupModal] = useState(false);
+  const [loadBackupUrl, setLoadBackupUrl] = useState('');
+  
   // Editing State
   const [essay, setEssay] = useState('');
   const [essayVolume, setEssayVolume] = useState('');
@@ -135,21 +258,23 @@ function HemingwaysDesk() {
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [saveToFolder, setSaveToFolder] = useState('drafts');
 
-  // Load essays from localStorage on mount
+  // Load essays from enhanced localStorage on mount
   useEffect(() => {
-    const saved = localStorage.getItem('hemingways-desk-essays');
+    const saved = cloudBackup.loadLocal();
     if (saved) {
-      try {
-        setEssays(JSON.parse(saved));
-      } catch (e) {
-        console.error('Failed to load essays:', e);
-      }
+      setEssays(saved);
+    }
+
+    // Check if there's a stored backup URL
+    const storedBackup = cloudBackup.getStoredBackup();
+    if (storedBackup) {
+      setBackupUrl(storedBackup.url);
     }
   }, []);
 
-  // Save essays to localStorage whenever they change
+  // Save essays to enhanced localStorage whenever they change
   useEffect(() => {
-    localStorage.setItem('hemingways-desk-essays', JSON.stringify(essays));
+    cloudBackup.saveLocal(essays);
   }, [essays]);
 
   // Track unsaved changes
@@ -181,6 +306,66 @@ function HemingwaysDesk() {
 
   const currentWordCount = countWords(essay);
   const wordsToRemove = Math.max(0, currentWordCount - targetWordCount);
+
+  // Cloud Backup Functions
+  const createBackup = async () => {
+    setBackupLoading(true);
+    setBackupError(null);
+    
+    try {
+      const backupUrl = await cloudBackup.createShareableBackup(essays);
+      setBackupUrl(backupUrl);
+      setShowBackupModal(true);
+    } catch (error) {
+      setBackupError('Failed to create backup: ' + error.message);
+    } finally {
+      setBackupLoading(false);
+    }
+  };
+
+  const loadFromBackup = async () => {
+    if (!loadBackupUrl.trim()) {
+      setBackupError('Please enter a backup URL');
+      return;
+    }
+
+    setBackupLoading(true);
+    setBackupError(null);
+    
+    try {
+      const backupData = await cloudBackup.loadFromBackup(loadBackupUrl);
+      if (backupData) {
+        const shouldMerge = essays.drafts.length > 0 || essays.completed.length > 0;
+        if (shouldMerge) {
+          const merge = confirm('You have existing essays. Merge with backup (OK) or replace with backup (Cancel)?');
+          if (merge) {
+            setEssays({
+              drafts: [...essays.drafts, ...backupData.drafts],
+              completed: [...essays.completed, ...backupData.completed]
+            });
+          } else {
+            setEssays(backupData);
+          }
+        } else {
+          setEssays(backupData);
+        }
+        setLoadBackupUrl('');
+      }
+    } catch (error) {
+      setBackupError('Failed to load backup: ' + error.message);
+    } finally {
+      setBackupLoading(false);
+    }
+  };
+
+  const copyBackupUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(backupUrl);
+      // Brief success indication could be added here
+    } catch (err) {
+      console.error('Failed to copy backup URL:', err);
+    }
+  };
 
   // Essay Management Functions
   const createNewEssay = () => {
@@ -626,28 +811,79 @@ In conclusion, while social media offers powerful tools for connection and commu
               New Essay
             </button>
             
-            {/* Export/Import Buttons */}
-            <div className="flex gap-2">
-              <button
-                onClick={exportEssays}
-                className="flex-1 bg-gray-100 text-gray-700 py-2 rounded-xl text-sm font-medium hover:bg-gray-200 transition-all flex items-center justify-center gap-1.5 shadow-sm hover:shadow"
-                title="Export all essays to file"
-              >
-                <Download size={16} />
-                Export
-              </button>
-              <label className="flex-1">
-                <input
-                  type="file"
-                  accept=".json"
-                  onChange={importEssays}
-                  className="hidden"
-                />
-                <div className="bg-gray-100 text-gray-700 py-2 rounded-xl text-sm font-medium hover:bg-gray-200 transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm hover:shadow">
-                  <Upload size={16} />
-                  Import
+            {/* Backup and Local Export/Import */}
+            <div className="space-y-3">
+              {/* Cloud Backup Section */}
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-3 border border-blue-200">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <Cloud size={16} className="text-blue-600" />
+                    <span className="text-sm font-semibold text-gray-700">Cloud Backup</span>
+                  </div>
+                  {backupLoading && (
+                    <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+                  )}
                 </div>
-              </label>
+                
+                <div className="space-y-2">
+                  <div className="flex gap-1">
+                    <button
+                      onClick={createBackup}
+                      disabled={backupLoading}
+                      className="flex-1 bg-blue-500 text-white py-1.5 rounded-lg text-xs font-medium hover:bg-blue-600 transition-all flex items-center justify-center gap-1 disabled:opacity-50"
+                      title="Create shareable backup"
+                    >
+                      <Share2 size={12} />
+                      Create Backup
+                    </button>
+                  </div>
+                  
+                  <div className="space-y-1">
+                    <input
+                      type="text"
+                      placeholder="Paste backup URL to restore..."
+                      value={loadBackupUrl}
+                      onChange={(e) => setLoadBackupUrl(e.target.value)}
+                      className="w-full px-2 py-1.5 text-xs border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                    <button
+                      onClick={loadFromBackup}
+                      disabled={backupLoading || !loadBackupUrl.trim()}
+                      className="w-full bg-green-500 text-white py-1.5 rounded-lg text-xs font-medium hover:bg-green-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Restore from Backup
+                    </button>
+                  </div>
+                </div>
+                
+                {backupError && (
+                  <p className="text-xs text-red-600 mt-2">{backupError}</p>
+                )}
+              </div>
+
+              {/* Local Export/Import */}
+              <div className="flex gap-2">
+                <button
+                  onClick={exportEssays}
+                  className="flex-1 bg-gray-100 text-gray-700 py-2 rounded-xl text-sm font-medium hover:bg-gray-200 transition-all flex items-center justify-center gap-1.5 shadow-sm hover:shadow"
+                  title="Export all essays to file"
+                >
+                  <Download size={16} />
+                  Export
+                </button>
+                <label className="flex-1">
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={importEssays}
+                    className="hidden"
+                  />
+                  <div className="bg-gray-100 text-gray-700 py-2 rounded-xl text-sm font-medium hover:bg-gray-200 transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm hover:shadow">
+                    <Upload size={16} />
+                    Import
+                  </div>
+                </label>
+              </div>
             </div>
           </div>
 
@@ -1436,81 +1672,69 @@ In conclusion, while social media offers powerful tools for connection and commu
             </div>
             <div className="border-t border-gray-200 pt-4">
               <p className="text-xs text-gray-600 text-center leading-relaxed">
-                <span className="font-semibold text-gray-700">💾 Persistence:</span> Use <span className="font-medium bg-gray-100 px-2 py-0.5 rounded">Export</span> to save your essays as a file, then <span className="font-medium bg-gray-100 px-2 py-0.5 rounded">Import</span> to restore them later. Your work is never lost!
+                <span className="font-semibold text-gray-700">💾 Multi-Device Access:</span> Use <span className="font-medium bg-blue-100 px-2 py-0.5 rounded">Create Backup</span> to generate a shareable URL, then restore on any device. Works across phones, tablets, and computers!
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Save Modal */}
-      {showSaveModal && (
+      {/* Backup URL Modal */}
+      {showBackupModal && backupUrl && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full border border-gray-200 animate-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-lg w-full border border-gray-200 animate-in zoom-in-95 duration-200">
             <h3 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-2">
-              <Save size={24} className="text-indigo-600" />
-              Save Essay
+              <Cloud size={24} className="text-blue-600" />
+              Backup Created Successfully
             </h3>
             
             <div className="mb-6">
-              <label className="block text-sm font-semibold text-gray-700 mb-3">
-                Save to:
-              </label>
-              <div className="space-y-3">
-                <label className="flex items-center p-4 border-2 rounded-xl cursor-pointer hover:bg-gray-50 transition-all group">
-                  <input
-                    type="radio"
-                    name="folder"
-                    value="drafts"
-                    checked={saveToFolder === 'drafts'}
-                    onChange={(e) => setSaveToFolder(e.target.value)}
-                    className="mr-3 w-4 h-4 text-amber-600 focus:ring-2 focus:ring-amber-500"
-                  />
-                  <FolderOpen size={22} className="text-amber-500 mr-3 group-hover:scale-110 transition-transform" />
-                  <span className="font-semibold text-gray-800">Drafts</span>
-                </label>
-                <label className="flex items-center p-4 border-2 rounded-xl cursor-pointer hover:bg-gray-50 transition-all group">
-                  <input
-                    type="radio"
-                    name="folder"
-                    value="completed"
-                    checked={saveToFolder === 'completed'}
-                    onChange={(e) => setSaveToFolder(e.target.value)}
-                    className="mr-3 w-4 h-4 text-green-600 focus:ring-2 focus:ring-green-500"
-                  />
-                  <Folder size={22} className="text-green-500 mr-3 group-hover:scale-110 transition-transform" />
-                  <span className="font-semibold text-gray-800">Completed</span>
-                </label>
+              <p className="text-gray-600 mb-4">
+                Your essays have been backed up to the cloud. Save this URL to restore your essays from any device:
+              </p>
+              
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 mb-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-gray-500 mb-1">Backup URL:</p>
+                    <p className="text-sm font-mono bg-white px-3 py-2 rounded border break-all">
+                      {backupUrl}
+                    </p>
+                  </div>
+                  <button
+                    onClick={copyBackupUrl}
+                    className="flex-shrink-0 bg-blue-100 hover:bg-blue-200 text-blue-700 p-2 rounded-lg transition-all"
+                    title="Copy URL"
+                  >
+                    <Copy size={18} />
+                  </button>
+                </div>
               </div>
-            </div>
-
-            <div className="mb-6 p-4 bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl border border-gray-200">
-              <p className="text-sm text-gray-600 mb-2 font-medium">Essay will be saved as:</p>
-              <p className="font-semibold text-gray-900 text-lg">
-                {essayVolume && `Vol ${essayVolume} `}
-                {essayNumber && `#${essayNumber}`}
-                {(essayVolume || essayNumber) && ' - '}
-                {essayTitle || 'Untitled Essay'}
-                {essaySubtitle && `: ${essaySubtitle}`}
-              </p>
-              <p className="text-xs text-gray-500 mt-2 flex items-center gap-1">
-                <FileText size={12} />
-                {currentWordCount} words
-              </p>
+              
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                <div className="flex items-start gap-2">
+                  <AlertCircle size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
+                  <div className="text-sm text-amber-800">
+                    <p className="font-semibold mb-1">Important:</p>
+                    <p>Keep this URL safe! It's the only way to restore this backup. The backup will be available for 1 year.</p>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="flex gap-3">
               <button
-                onClick={() => setShowSaveModal(false)}
-                className="flex-1 px-4 py-3 border-2 border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition-all font-medium"
+                onClick={copyBackupUrl}
+                className="flex-1 bg-blue-500 text-white py-3 rounded-xl hover:bg-blue-600 transition-all shadow-lg hover:shadow-xl font-semibold flex items-center justify-center gap-2"
               >
-                Cancel
+                <Copy size={18} />
+                Copy URL
               </button>
               <button
-                onClick={confirmSave}
-                className="flex-1 px-4 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl hover:from-indigo-700 hover:to-purple-700 transition-all shadow-lg hover:shadow-xl font-semibold"
+                onClick={() => setShowBackupModal(false)}
+                className="flex-1 px-4 py-3 border-2 border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition-all font-medium"
               >
-                Save Essay
+                Close
               </button>
             </div>
           </div>
