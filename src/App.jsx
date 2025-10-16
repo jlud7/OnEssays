@@ -123,8 +123,7 @@ function HemingwaysDesk() {
   const [currentEssay, setCurrentEssay] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [currentQuote, setCurrentQuote] = useState(0); // Default to Hemingway
-const writerQuotes = [
-  { quote: "The first draft of anything is shit.", author: "Ernest Hemingway" },
+    { quote: "The first draft of anything is shit.", author: "Ernest Hemingway" },
     { quote: "There is nothing to writing. All you do is sit down at a typewriter and bleed.", author: "Ernest Hemingway" },
     { quote: "Write drunk, edit sober.", author: "Ernest Hemingway" },
     { quote: "You can't wait for inspiration. You have to go after it with a club.", author: "Jack London" },
