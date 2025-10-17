@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline } from 'lucide-react';
+import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline, Quote } from 'lucide-react';
 import { auth, essays as essaysAPI } from './supabase';
 import AuthComponent from './AuthComponent';
 import DarkModeToggle from './DarkModeToggle';
@@ -41,8 +41,8 @@ function HemingwaysDesk() {
   const [aiError, setAiError] = useState(null);
   const [activeSuggestionType, setActiveSuggestionType] = useState('wordCutting');
 
-  // Textarea ref for markdown formatting
-  const textareaRef = React.useRef(null);
+  // Editor ref for WYSIWYG formatting
+  const editorRef = React.useRef(null);
 
   // Initialize authentication and load user data
   useEffect(() => {
@@ -182,7 +182,23 @@ function HemingwaysDesk() {
     setEssayNumber(essayData.number || '');
     setTargetWordCount(essayData.target_word_count || 500);
     setUnsavedChanges(false);
+
+    // Update editor content
+    if (editorRef.current) {
+      editorRef.current.innerHTML = essayData.content || '';
+    }
   };
+
+  // Sync essay content to editor when it changes externally
+  useEffect(() => {
+    if (editorRef.current && editorRef.current.innerHTML !== essay) {
+      // Only update if content actually changed and not from user input
+      const currentContent = editorRef.current.innerHTML;
+      if (currentContent !== essay && !unsavedChanges) {
+        editorRef.current.innerHTML = essay;
+      }
+    }
+  }, [essay]);
 
   // Create new essay
   const handleNewEssay = () => {
@@ -293,8 +309,13 @@ function HemingwaysDesk() {
     }
   };
 
-  // Word count calculation
-  const currentWordCount = essay.trim() ? essay.trim().split(/\s+/).length : 0;
+  // Word count calculation (strip HTML tags for accurate count)
+  const getTextContent = (html) => {
+    const temp = document.createElement('div');
+    temp.innerHTML = html;
+    return temp.textContent || temp.innerText || '';
+  };
+  const currentWordCount = essay.trim() ? getTextContent(essay).trim().split(/\s+/).filter(w => w.length > 0).length : 0;
 
   // Helper function to format date/time
   const formatDateTime = (dateString) => {
@@ -336,32 +357,35 @@ function HemingwaysDesk() {
     }));
   };
 
-  // Markdown formatting functions
-  const applyFormatting = (prefix, suffix = prefix) => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const selectedText = essay.substring(start, end);
-
-    if (selectedText) {
-      const formattedText = prefix + selectedText + suffix;
-      const newText = essay.substring(0, start) + formattedText + essay.substring(end);
-      setEssay(newText);
-      setUnsavedChanges(true);
-
-      // Restore cursor position after formatting
-      setTimeout(() => {
-        textarea.focus();
-        textarea.setSelectionRange(start + prefix.length, end + prefix.length);
-      }, 0);
-    }
+  // WYSIWYG formatting functions
+  const handleBold = () => {
+    document.execCommand('bold', false, null);
+    editorRef.current?.focus();
   };
 
-  const handleBold = () => applyFormatting('**');
-  const handleItalic = () => applyFormatting('*');
-  const handleUnderline = () => applyFormatting('<u>', '</u>');
+  const handleItalic = () => {
+    document.execCommand('italic', false, null);
+    editorRef.current?.focus();
+  };
+
+  const handleUnderline = () => {
+    document.execCommand('underline', false, null);
+    editorRef.current?.focus();
+  };
+
+  const handleQuote = () => {
+    document.execCommand('indent', false, null);
+    editorRef.current?.focus();
+  };
+
+  // Handle content changes in contenteditable
+  const handleEditorInput = () => {
+    if (editorRef.current) {
+      const content = editorRef.current.innerHTML;
+      setEssay(content);
+      setUnsavedChanges(true);
+    }
+  };
 
   // Show authentication screen if not logged in
   if (!user) {
@@ -380,7 +404,7 @@ function HemingwaysDesk() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950 flex transition-colors">
       {/* Sidebar */}
-      <div className={`${sidebarOpen ? 'w-80' : 'w-0'} transition-all duration-300 bg-white/90 dark:bg-gray-800/90 dark:bg-gray-800/90 backdrop-blur-sm border-r border-gray-200 dark:border-gray-700 dark:border-gray-700 flex flex-col overflow-hidden`}>
+      <div className={`${sidebarOpen ? 'w-80' : 'w-0'} md:relative absolute md:relative inset-y-0 left-0 z-50 transition-all duration-300 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm border-r border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden`}>
         {/* Sidebar Header */}
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center justify-between mb-4">
@@ -618,52 +642,56 @@ function HemingwaysDesk() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col">
         {/* Header */}
-        <header className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-4 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-3">
+        <header className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-2 md:p-4 flex flex-col md:flex-row items-start md:items-center justify-between shadow-sm gap-2">
+          <div className="flex items-center gap-2 md:gap-3 w-full md:w-auto">
             {!sidebarOpen && (
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:text-indigo-600 transition-colors"
+                className="text-gray-600 dark:text-gray-400 hover:text-indigo-600 transition-colors"
               >
                 <Menu size={24} />
               </button>
             )}
-            <FileText className="text-indigo-600" size={28} />
-            <h1 className="text-2xl font-serif font-bold text-gray-800 dark:text-gray-100">
+            <FileText className="text-indigo-600" size={24} md:size={28} />
+            <h1 className="text-lg md:text-2xl font-serif font-bold text-gray-800 dark:text-gray-100">
               Hemingway's Desk
             </h1>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 flex items-center gap-4">
+          <div className="flex items-center gap-2 md:gap-4 w-full md:w-auto justify-between md:justify-end">
+            <div className="text-xs md:text-sm text-gray-600 dark:text-gray-400 flex items-center gap-2">
               <span className="font-medium text-gray-700 dark:text-gray-300">
                 {currentWordCount} {currentWordCount === 1 ? 'word' : 'words'}
               </span>
               {unsavedChanges && (
-                <span className="text-amber-600 font-medium">• Unsaved</span>
+                <span className="text-amber-600 font-medium hidden md:inline">• Unsaved</span>
               )}
             </div>
             <button
               onClick={() => setShowAIPanel(!showAIPanel)}
-              className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center gap-2"
+              className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-base font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2 hidden md:flex"
             >
-              <Zap size={18} />
-              AI Assistant
+              <Zap size={16} className="md:hidden" />
+              <Zap size={18} className="hidden md:block" />
+              <span className="hidden md:inline">AI Assistant</span>
+              <span className="md:hidden">AI</span>
             </button>
             <button
               onClick={() => handleSaveEssay(currentEssay?.folder || 'drafts')}
               disabled={saving}
-              className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-400 transition-all shadow-md hover:shadow-lg flex items-center gap-2"
+              className="bg-indigo-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-base font-semibold hover:bg-indigo-700 disabled:bg-gray-400 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2"
             >
-              <Save size={18} />
-              {saving ? 'Saving...' : 'Save'}
+              <Save size={16} className="md:hidden" />
+              <Save size={18} className="hidden md:block" />
+              <span className="hidden md:inline">{saving ? 'Saving...' : 'Save'}</span>
             </button>
             <button
               onClick={handleSignOut}
-              className="bg-red-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-600 transition-all shadow-md hover:shadow-lg flex items-center gap-2"
+              className="bg-red-500 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-base font-semibold hover:bg-red-600 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2 hidden md:flex"
             >
-              <LogOut size={18} />
-              Sign Out
+              <LogOut size={16} className="md:hidden" />
+              <LogOut size={18} className="hidden md:block" />
+              <span className="hidden md:inline">Sign Out</span>
             </button>
           </div>
         </header>
@@ -671,42 +699,42 @@ function HemingwaysDesk() {
         {/* Content Area */}
         <div className="flex-1 flex flex-col">
           {/* Essay Metadata */}
-          <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-4">
-            <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-2">
+          <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-2 md:p-4">
+            <div className="grid grid-cols-12 gap-2 md:gap-3">
+              <div className="col-span-3 md:col-span-2">
                 <input
                   type="text"
-                  placeholder="Volume"
+                  placeholder="Vol"
                   value={essayVolume}
                   onChange={(e) => setEssayVolume(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs md:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                 />
               </div>
-              <div className="col-span-2">
+              <div className="col-span-3 md:col-span-2">
                 <input
                   type="text"
-                  placeholder="Number"
+                  placeholder="Num"
                   value={essayNumber}
                   onChange={(e) => setEssayNumber(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs md:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                 />
               </div>
-              <div className="col-span-4">
+              <div className="col-span-6 md:col-span-4">
                 <input
                   type="text"
-                  placeholder="Essay Title"
+                  placeholder="Title"
                   value={essayTitle}
                   onChange={(e) => setEssayTitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs md:text-sm font-medium bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                 />
               </div>
-              <div className="col-span-4">
+              <div className="col-span-12 md:col-span-4">
                 <input
                   type="text"
                   placeholder="Subtitle (optional)"
                   value={essaySubtitle}
                   onChange={(e) => setEssaySubtitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs md:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                 />
               </div>
             </div>
@@ -715,49 +743,61 @@ function HemingwaysDesk() {
           {/* Main Editor & AI Panel Container */}
           <div className="flex-1 flex">
             {/* Editor */}
-            <div className="flex-1 p-6 flex flex-col">
-              {/* Markdown Toolbar */}
-              <div className="mb-3 flex items-center gap-2 p-2 bg-white/60 dark:bg-gray-800/60 rounded-lg border border-gray-200 dark:border-gray-600">
+            <div className="flex-1 p-3 md:p-6 flex flex-col">
+              {/* Formatting Toolbar */}
+              <div className="mb-3 flex flex-wrap items-center gap-1 md:gap-2 p-2 bg-white/60 dark:bg-gray-800/60 rounded-lg border border-gray-200 dark:border-gray-600">
                 <button
                   onClick={handleBold}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
+                  className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
                   title="Bold (select text first)"
                 >
-                  <Bold size={18} />
+                  <Bold size={16} className="md:hidden" />
+                  <Bold size={18} className="hidden md:block" />
                 </button>
                 <button
                   onClick={handleItalic}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
+                  className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
                   title="Italic (select text first)"
                 >
-                  <Italic size={18} />
+                  <Italic size={16} className="md:hidden" />
+                  <Italic size={18} className="hidden md:block" />
                 </button>
                 <button
                   onClick={handleUnderline}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
+                  className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
                   title="Underline (select text first)"
                 >
-                  <Underline size={18} />
+                  <Underline size={16} className="md:hidden" />
+                  <Underline size={18} className="hidden md:block" />
                 </button>
-                <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
+                <button
+                  onClick={handleQuote}
+                  className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
+                  title="Quote/Indent (select text first)"
+                >
+                  <Quote size={16} className="md:hidden" />
+                  <Quote size={18} className="hidden md:block" />
+                </button>
+                <span className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 ml-1 md:ml-2 hidden sm:inline">
                   Select text and click to format
                 </span>
               </div>
 
-              {/* Textarea */}
-              <textarea
-                ref={textareaRef}
-                value={essay}
-                onChange={(e) => setEssay(e.target.value)}
+              {/* WYSIWYG Editor */}
+              <div
+                ref={editorRef}
+                contentEditable
+                onInput={handleEditorInput}
                 placeholder="Begin writing your essay here. Focus on clear, direct prose in the Hemingway tradition..."
-                className="flex-1 w-full p-6 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner"
+                className="flex-1 w-full p-4 md:p-6 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-base md:text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner outline-none overflow-y-auto"
                 style={{ fontFamily: "'Crimson Text', Georgia, serif" }}
+                suppressContentEditableWarning={true}
               />
             </div>
 
             {/* AI Suggestions Panel */}
             {showAIPanel && (
-              <div className="w-96 border-l border-gray-200 dark:border-gray-700 bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm flex flex-col">
+              <div className="absolute md:relative inset-0 md:inset-auto md:w-96 z-40 border-l border-gray-200 dark:border-gray-700 bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm flex flex-col">
                 {/* Panel Header */}
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700 bg-indigo-50 dark:bg-indigo-900/30">
                   <div className="flex items-center justify-between mb-3">
@@ -977,15 +1017,16 @@ function HemingwaysDesk() {
           </div>
 
           {/* User Info */}
-          <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-t border-gray-200 dark:border-gray-700 p-4">
-            <div className="flex items-center justify-between">
+          <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-t border-gray-200 dark:border-gray-700 p-2 md:p-4">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-1 md:gap-0">
               <div className="flex items-center gap-2">
-                <User size={18} className="text-indigo-600" />
-                <span className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500">
+                <User size={16} className="text-indigo-600 md:hidden" />
+                <User size={18} className="text-indigo-600 hidden md:block" />
+                <span className="text-xs md:text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500">
                   Signed in as: <span className="font-medium">{user.email}</span>
                 </span>
               </div>
-              <p className="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">
+              <p className="text-xs md:text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 hidden md:block">
                 Multi-user essay platform powered by Supabase
               </p>
             </div>
