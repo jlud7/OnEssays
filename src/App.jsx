@@ -427,76 +427,6 @@ function HemingwaysDesk() {
 
         {/* Essay Lists */}
         <div className="flex-1 overflow-y-auto">
-          {/* Drafts Section */}
-          <div className="border-b border-gray-200 dark:border-gray-700">
-            <button
-              onClick={() => toggleFolder('drafts')}
-              className="w-full p-4 flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
-            >
-              {foldersCollapsed.drafts ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-              <FolderOpen size={18} className="text-amber-600" />
-              <h3 className="font-semibold text-gray-700 dark:text-gray-300">Drafts</h3>
-              <span className="text-xs text-gray-500 dark:text-gray-400">({essays.drafts.length})</span>
-            </button>
-            {!foldersCollapsed.drafts && (
-              <div className="px-4 pb-4 space-y-2">
-                {essays.drafts.length === 0 ? (
-                  <p className="text-sm text-gray-400 dark:text-gray-500 italic">No drafts yet</p>
-                ) : (
-                  essays.drafts.map((essayItem) => (
-                    <div
-                      key={essayItem.id}
-                      className={`p-3 rounded-lg border cursor-pointer transition-all ${
-                        currentEssay?.id === essayItem.id
-                          ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-300'
-                          : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
-                          <h4 className="font-medium text-gray-800 dark:text-gray-100 text-xs truncate">
-                            {essayItem.volume && toRoman(essayItem.volume) + ' - '}
-                            {essayItem.number && essayItem.number + ' - '}
-                            {essayItem.title}
-                            {essayItem.subtitle && ' - ' + essayItem.subtitle}
-                          </h4>
-                          <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
-                            {essayItem.updated_at && formatDateTime(essayItem.updated_at)}
-                          </p>
-                          <p className="text-[10px] text-gray-400 dark:text-gray-500">
-                            {essayItem.word_count} words
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleMoveEssay(essayItem.id, 'completed');
-                            }}
-                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-green-600 transition-colors"
-                            title="Move to Completed"
-                          >
-                            <Archive size={12} />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteEssay(essayItem.id);
-                            }}
-                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
-                            title="Delete"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-
           {/* Ideas Section */}
           <div className="border-b border-gray-200 dark:border-gray-700">
             <button
@@ -547,6 +477,76 @@ function HemingwaysDesk() {
                             title="Move to Drafts"
                           >
                             <Edit2 size={12} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteEssay(essayItem.id);
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
+                            title="Delete"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Drafts Section */}
+          <div className="border-b border-gray-200 dark:border-gray-700">
+            <button
+              onClick={() => toggleFolder('drafts')}
+              className="w-full p-4 flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+            >
+              {foldersCollapsed.drafts ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+              <FolderOpen size={18} className="text-amber-600" />
+              <h3 className="font-semibold text-gray-700 dark:text-gray-300">Drafts</h3>
+              <span className="text-xs text-gray-500 dark:text-gray-400">({essays.drafts.length})</span>
+            </button>
+            {!foldersCollapsed.drafts && (
+              <div className="px-4 pb-4 space-y-2">
+                {essays.drafts.length === 0 ? (
+                  <p className="text-sm text-gray-400 dark:text-gray-500 italic">No drafts yet</p>
+                ) : (
+                  essays.drafts.map((essayItem) => (
+                    <div
+                      key={essayItem.id}
+                      className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                        currentEssay?.id === essayItem.id
+                          ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-300'
+                          : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
+                          <h4 className="font-medium text-gray-800 dark:text-gray-100 text-xs truncate">
+                            {essayItem.volume && toRoman(essayItem.volume) + ' - '}
+                            {essayItem.number && essayItem.number + ' - '}
+                            {essayItem.title}
+                            {essayItem.subtitle && ' - ' + essayItem.subtitle}
+                          </h4>
+                          <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
+                            {essayItem.updated_at && formatDateTime(essayItem.updated_at)}
+                          </p>
+                          <p className="text-[10px] text-gray-400 dark:text-gray-500">
+                            {essayItem.word_count} words
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMoveEssay(essayItem.id, 'completed');
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-green-600 transition-colors"
+                            title="Move to Completed"
+                          >
+                            <Archive size={12} />
                           </button>
                           <button
                             onClick={(e) => {
