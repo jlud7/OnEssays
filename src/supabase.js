@@ -28,9 +28,7 @@ export const auth = {
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: import.meta.env.PROD
-          ? 'https://hemingwaysdesk.com'
-          : window.location.origin
+        redirectTo: window.location.origin
       }
     })
     return { data, error }
