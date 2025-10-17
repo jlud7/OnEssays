@@ -1,5 +1,6 @@
-// Vercel Serverless Function for Claude AI Suggestions
-// This keeps your API key secure on the backend
+// Vercel Serverless Function for Hybrid AI Suggestions
+// Uses Claude Sonnet 4.5 for deep analysis, GPT-4o-mini for simple edits
+// This keeps your API keys secure on the backend
 
 export default async function handler(req, res) {
   // Only allow POST requests
@@ -8,9 +9,10 @@ export default async function handler(req, res) {
   }
 
   const CLAUDE_API_KEY = process.env.CLAUDE_API_KEY;
+  const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 
-  if (!CLAUDE_API_KEY) {
-    return res.status(500).json({ error: 'Claude API key not configured' });
+  if (!CLAUDE_API_KEY || !OPENAI_API_KEY) {
+    return res.status(500).json({ error: 'API keys not configured' });
   }
 
   try {
@@ -114,32 +116,71 @@ Respond in JSON format:
         return res.status(400).json({ error: 'Invalid suggestion type' });
     }
 
-    // Call Claude API
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': CLAUDE_API_KEY,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: 'claude-3-5-sonnet-20241022',
-        max_tokens: 4096,
-        messages: [{
-          role: 'user',
-          content: prompt
-        }]
-      })
-    });
+    // Determine which AI to use based on suggestion type
+    // Claude Sonnet 4.5: Deep analysis (style guide)
+    // GPT-4o-mini: Simple edits (word cutting, em-dashes, paragraphs)
+    const useClaudeForDeepAnalysis = suggestionType === 'styleGuide';
 
-    if (!response.ok) {
-      const error = await response.text();
-      console.error('Claude API error:', error);
-      return res.status(response.status).json({ error: 'Claude API request failed' });
+    let content;
+
+    if (useClaudeForDeepAnalysis) {
+      // Use Claude Sonnet 4.5 for complex style analysis
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': CLAUDE_API_KEY,
+          'anthropic-version': '2023-06-01'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 4096,
+          messages: [{
+            role: 'user',
+            content: prompt
+          }]
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.text();
+        console.error('Claude API error:', error);
+        return res.status(response.status).json({ error: 'Claude API request failed' });
+      }
+
+      const data = await response.json();
+      content = data.content[0].text;
+    } else {
+      // Use GPT-4o-mini for simple editing tasks
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${OPENAI_API_KEY}`
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{
+            role: 'system',
+            content: 'You are a ruthless editor in the style of Ernest Hemingway. Provide editing suggestions in JSON format as requested.'
+          }, {
+            role: 'user',
+            content: prompt
+          }],
+          temperature: 0.7,
+          max_tokens: 4096
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.text();
+        console.error('OpenAI API error:', error);
+        return res.status(response.status).json({ error: 'OpenAI API request failed' });
+      }
+
+      const data = await response.json();
+      content = data.choices[0].message.content;
     }
-
-    const data = await response.json();
-    const content = data.content[0].text;
 
     // Try to parse as JSON
     let suggestions;
