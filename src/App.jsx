@@ -290,22 +290,28 @@ function HemingwaysDesk() {
 
     // For sub-buttons, if we already have comprehensive suggestions, just filter them
     if (suggestionType !== 'smartEdit' && comprehensiveSuggestions && comprehensiveSuggestions.suggestions) {
+      // Toggle functionality: if clicking the same button, show all suggestions
+      if (activeSuggestionType === suggestionType) {
+        setActiveSuggestionType('smartEdit');
+        setSuggestionFilter('all');
+        setAiSuggestions({ suggestions: comprehensiveSuggestions.suggestions, statistics: comprehensiveSuggestions.statistics });
+        return;
+      }
+
       setActiveSuggestionType(suggestionType);
       setShowAIPanel(true); // Ensure panel stays open
       setSuggestionFilter(suggestionType === 'wordCutting' ? 'cut' :
-                         suggestionType === 'emDashes' ? 'em-dash' :
+                         suggestionType === 'additions' ? 'addition' :
                          suggestionType === 'paragraphs' ? 'paragraph' :
                          suggestionType === 'styleGuide' ? 'style' : 'all');
 
       // Filter the comprehensive suggestions based on type
-      const targetType = suggestionType === 'wordCutting' ? 'cut' :
-                        suggestionType === 'emDashes' ? 'em-dash' :
-                        suggestionType === 'paragraphs' ? 'paragraph' :
-                        suggestionType === 'styleGuide' ? 'style' : 'all';
-
       const filtered = comprehensiveSuggestions.suggestions.filter(s => {
         if (suggestionType === 'wordCutting') return s.type === 'cut';
-        if (suggestionType === 'emDashes') return s.type === 'em-dash';
+        if (suggestionType === 'additions') {
+          // Additions are style suggestions where the fixed text is longer than original
+          return s.type === 'style' && s.original && s.fixed && s.fixed.length > s.original.length;
+        }
         if (suggestionType === 'paragraphs') return s.type === 'paragraph';
         if (suggestionType === 'styleGuide') return s.type === 'style';
         return true;
@@ -313,7 +319,6 @@ function HemingwaysDesk() {
 
       console.log('Filtering suggestions:', {
         suggestionType,
-        targetType,
         totalSuggestions: comprehensiveSuggestions.suggestions.length,
         filteredCount: filtered.length,
         sampleTypes: comprehensiveSuggestions.suggestions.slice(0, 5).map(s => s.type)
@@ -336,9 +341,9 @@ function HemingwaysDesk() {
     const progressInterval = setInterval(() => {
       setLoadingProgress(prev => {
         if (prev >= 90) return prev;
-        return prev + Math.random() * 15;
+        return prev + Math.random() * 10;
       });
-    }, 200);
+    }, 500);
 
     try {
       // Always call smartEdit for comprehensive analysis
@@ -387,7 +392,7 @@ function HemingwaysDesk() {
 
       setLoadingProgress(100);
 
-      // Add slight delay for smooth transition
+      // Add delay for smooth transition
       setTimeout(() => {
         // Store comprehensive suggestions if this is a smartEdit call
         if (suggestionType === 'smartEdit') {
@@ -398,7 +403,7 @@ function HemingwaysDesk() {
         setAiSuggestions(data);
         setAiLoading(false);
         setLoadingProgress(0);
-      }, 300);
+      }, 800);
     } catch (error) {
       console.error('AI error:', error);
       setAiError(error.message);
@@ -822,6 +827,16 @@ function HemingwaysDesk() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
+                              handleMoveEssay(essayItem.id, 'completed');
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-green-600 transition-colors"
+                            title="Move to Completed"
+                          >
+                            <Archive size={12} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
                               handleDeleteEssay(essayItem.id);
                             }}
                             className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
@@ -1122,7 +1137,7 @@ function HemingwaysDesk() {
           {/* Essay Metadata */}
           <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-2 md:p-4">
             <div className="grid grid-cols-12 gap-2 md:gap-3">
-              <div className="col-span-3 md:col-span-2">
+              <div className="col-span-2 md:col-span-1">
                 <input
                   type="text"
                   list="volumeOptions"
@@ -1133,11 +1148,11 @@ function HemingwaysDesk() {
                 />
                 <datalist id="volumeOptions">
                   {Array.from({ length: 25 }, (_, i) => i + 1).map(num => (
-                    <option key={num} value={num}>{num} - {toRoman(num)}</option>
+                    <option key={num} value={num}>{toRoman(num)}</option>
                   ))}
                 </datalist>
               </div>
-              <div className="col-span-3 md:col-span-2">
+              <div className="col-span-2 md:col-span-1">
                 <input
                   type="text"
                   list="numberOptions"
@@ -1152,7 +1167,7 @@ function HemingwaysDesk() {
                   ))}
                 </datalist>
               </div>
-              <div className="col-span-6 md:col-span-4">
+              <div className="col-span-8 md:col-span-6">
                 <input
                   type="text"
                   placeholder="Title"
@@ -1266,52 +1281,56 @@ function HemingwaysDesk() {
                     <div className="flex gap-2 flex-wrap">
                       <button
                         onClick={() => handleGetAISuggestions('wordCutting')}
-                        disabled={aiLoading}
+                        disabled={aiLoading || !comprehensiveSuggestions}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
                           activeSuggestionType === 'wordCutting'
                             ? 'bg-red-600 text-white shadow-md'
-                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/20 border border-gray-200 dark:border-gray-700'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                       >
-                        Words Only {comprehensiveSuggestions && '•'}
+                        Cuts {comprehensiveSuggestions && '•'}
                       </button>
                       <button
-                        onClick={() => handleGetAISuggestions('emDashes')}
-                        disabled={aiLoading}
+                        onClick={() => handleGetAISuggestions('additions')}
+                        disabled={aiLoading || !comprehensiveSuggestions}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                          activeSuggestionType === 'emDashes'
-                            ? 'bg-blue-600 text-white shadow-md'
-                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-gray-200 dark:border-gray-700'
+                          activeSuggestionType === 'additions'
+                            ? 'bg-green-600 text-white shadow-md'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-green-50 dark:hover:bg-green-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                       >
-                        Punctuation {comprehensiveSuggestions && '•'}
+                        Additions {comprehensiveSuggestions && '•'}
                       </button>
                       <button
                         onClick={() => handleGetAISuggestions('paragraphs')}
-                        disabled={aiLoading}
+                        disabled={aiLoading || !comprehensiveSuggestions}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
                           activeSuggestionType === 'paragraphs'
                             ? 'bg-amber-600 text-white shadow-md'
-                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-amber-50 dark:hover:bg-amber-900/20 border border-gray-200 dark:border-gray-700'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-amber-50 dark:hover:bg-amber-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                       >
                         Structure {comprehensiveSuggestions && '•'}
                       </button>
                       <button
                         onClick={() => handleGetAISuggestions('styleGuide')}
-                        disabled={aiLoading}
+                        disabled={aiLoading || !comprehensiveSuggestions}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
                           activeSuggestionType === 'styleGuide'
                             ? 'bg-purple-600 text-white shadow-md'
-                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-purple-900/20 border border-gray-200 dark:border-gray-700'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-purple-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                       >
-                        Style Guide {comprehensiveSuggestions && '•'}
+                        Style {comprehensiveSuggestions && '•'}
                       </button>
                     </div>
-                    {comprehensiveSuggestions && (
+                    {comprehensiveSuggestions ? (
                       <p className="text-[10px] text-green-600 dark:text-green-400 text-center">
                         ✓ Smart Edit results loaded - click buttons to filter
+                      </p>
+                    ) : (
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400 text-center">
+                        Run Smart Edit first to enable filters
                       </p>
                     )}
                   </div>
@@ -1547,36 +1566,61 @@ function HemingwaysDesk() {
                         </>
                       )}
 
-                      {/* Em-Dash Suggestions */}
-                      {activeSuggestionType === 'emDashes' && aiSuggestions.suggestions && (
+                      {/* Additions Suggestions */}
+                      {activeSuggestionType === 'additions' && aiSuggestions.suggestions && (
                         <>
-                          <p className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 mb-4">
-                            Hemingway never used em-dashes. Here's how to fix them:
+                          <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                            Suggestions to expand or enhance your writing:
                           </p>
-                          {aiSuggestions.suggestions.map((suggestion, index) => (
-                            <div
-                              key={index}
-                              className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3 transition-all hover:border-blue-400 dark:hover:border-blue-600 hover:shadow-md cursor-pointer"
-                              onMouseEnter={() => handleSuggestionHover(suggestion.original, true)}
-                              onMouseLeave={() => handleSuggestionHover(suggestion.original, false)}
-                            >
-                              <div className="mb-2">
-                                <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 font-semibold mb-1">Original:</p>
-                                <p className="text-sm text-gray-800 dark:text-gray-100">{suggestion.original}</p>
-                              </div>
-                              <div className="mb-2">
-                                <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 font-semibold mb-1">Fixed:</p>
-                                <p className="text-sm text-green-800 dark:text-green-400 font-medium">{suggestion.fixed}</p>
-                              </div>
-                              <button
-                                onClick={() => applySuggestion(suggestion.original, suggestion.fixed, `emDashes-${index}`)}
-                                className="w-full px-3 py-1 bg-blue-600 text-white rounded text-xs font-semibold hover:bg-blue-700 transition-colors"
+                          {aiSuggestions.suggestions.map((suggestion, index) => {
+                            const suggestionId = `additions-${index}`;
+                            const isApplied = appliedSuggestions.has(suggestionId);
+
+                            return (
+                              <div
+                                key={index}
+                                className={`bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-3 transition-all hover:border-green-400 dark:hover:border-green-600 hover:shadow-md cursor-pointer ${
+                                  isApplied ? 'opacity-50' : ''
+                                }`}
+                                onMouseEnter={() => !isApplied && handleSuggestionHover(suggestion.original, true)}
+                                onMouseLeave={() => handleSuggestionHover(suggestion.original, false)}
                               >
-                                Apply Fix
-                              </button>
-                              <p className="text-xs text-blue-700 dark:text-blue-400 mt-2">{suggestion.method}</p>
-                            </div>
-                          ))}
+                                <div className="flex items-start justify-between gap-2 mb-2">
+                                  <div className="flex-1">
+                                    {suggestion.severity && (
+                                      <span className={`text-xs font-bold px-2 py-0.5 rounded mb-2 inline-block ${
+                                        suggestion.severity === 'HIGH' ? 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400' :
+                                        suggestion.severity === 'MEDIUM' ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400' :
+                                        'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400'
+                                      }`}>
+                                        {suggestion.severity}
+                                      </span>
+                                    )}
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 font-semibold mb-1">Current:</p>
+                                    <p className="text-sm text-gray-800 dark:text-gray-100 mb-2">{suggestion.original}</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 font-semibold mb-1">→ Enhanced:</p>
+                                    <p className="text-sm text-green-700 dark:text-green-400 font-medium">{suggestion.fixed}</p>
+                                  </div>
+                                  {!isApplied && (
+                                    <button
+                                      onClick={() => applySuggestion(suggestion.original, suggestion.fixed, suggestionId)}
+                                      className="px-3 py-1 bg-green-600 text-white rounded text-xs font-semibold hover:bg-green-700 transition-colors"
+                                    >
+                                      Apply
+                                    </button>
+                                  )}
+                                  {isApplied && (
+                                    <span className="px-3 py-1 bg-gray-600 text-white rounded text-xs font-semibold">
+                                      Applied ✓
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-green-700 dark:text-green-400 mt-2">
+                                  {suggestion.reason || suggestion.issue}
+                                </p>
+                              </div>
+                            );
+                          })}
                         </>
                       )}
 
