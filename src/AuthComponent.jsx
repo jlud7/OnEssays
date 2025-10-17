@@ -248,9 +248,9 @@ function AuthComponent({ onAuthSuccess }) {
         {/* Demo Info */}
         <div className="mt-8 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-4">
           <div className="text-center">
-            <p className="text-blue-800 dark:text-blue-300 text-sm font-medium mb-2">AI-Powered Essay Editing</p>
+            <p className="text-blue-800 dark:text-blue-300 text-sm font-medium mb-2">Your AI Essay Writing Companion</p>
             <p className="text-blue-700 dark:text-blue-400 text-xs leading-relaxed">
-              Smart word cutting • Em-dash elimination • Style guide alignment • Multi-device sync
+              Smart word cutting • AI-powered refinement • Style guide alignment • Multi-device sync
             </p>
           </div>
         </div>

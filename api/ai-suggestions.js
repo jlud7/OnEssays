@@ -1,6 +1,6 @@
 // Vercel Serverless Function for Hybrid AI Suggestions
 // Uses Claude Sonnet 4.5 for deep analysis, GPT-4o-mini for simple edits
-// This keeps your API keys secure on the backend
+// Enhanced with more sophisticated prompts and unified editing mode
 
 export default async function handler(req, res) {
   // Only allow POST requests
@@ -26,186 +26,448 @@ export default async function handler(req, res) {
     let prompt = '';
 
     switch (suggestionType) {
-      case 'wordCutting':
+      case 'smartEdit':
+        // NEW: Unified smart editing that combines all three functions intelligently
         const currentWordCount = essay.trim().split(/\s+/).length;
-        const wordsToRemove = currentWordCount - targetWordCount;
-        prompt = `You are a ruthless editor channeling Ernest Hemingway's minimalist style. The essay is ${currentWordCount} words and must be cut to ${targetWordCount} words (remove ${wordsToRemove} words).
+        const wordsToRemove = Math.max(0, currentWordCount - (targetWordCount || currentWordCount));
+        prompt = `You are the most ruthless editor alive, channeling Hemingway's ghost. Perform a COMPREHENSIVE edit that addresses ALL issues in a single pass.
 
-HEMINGWAY'S PRINCIPLES:
-- Cut ruthlessly. If a word doesn't earn its place, it goes.
-- Remove ALL adverbs ending in -ly (quickly, slowly, carefully, etc.)
-- Delete filler phrases: "in order to", "the fact that", "it seems that", "kind of", "sort of"
-- Eliminate redundancy: Why say "completely finished" when "finished" works?
-- Remove weak qualifiers: very, really, quite, rather, somewhat
-- Cut unnecessary adjectives: Let nouns and verbs do the work
-- Delete throat-clearing phrases at the beginning of sentences
+CONTEXT:
+- Current word count: ${currentWordCount}
+${targetWordCount ? `- Target word count: ${targetWordCount} (must cut ${wordsToRemove} words)` : '- No specific word target, but be ruthless'}
+- Essay genre: Modern prose requiring Hemingway's clarity
 
-PRIORITY ORDER FOR CUTS:
-1. Adverbs and unnecessary adjectives
-2. Redundant phrases and filler words
-3. Overly detailed descriptions
-4. Repetitive ideas stated multiple times
-5. Tangential information that doesn't advance the main point
+YOUR MISSION: Find EVERY weakness in this essay. Be systematic, thorough, and merciless.
 
-For each suggestion, provide:
-- The EXACT text to remove (must match precisely for highlighting)
-- A brief, harsh reason (be brutally honest)
-- Approximate word count saved
+PART 1: WORD ELIMINATION (Priority: HIGHEST)
+Identify text to DELETE completely:
+- ALL adverbs ending in -ly (100% removal rate)
+- Filler phrases: "in order to", "the fact that", "it seems that", "kind of", "sort of", "basically", "actually", "really", "very"
+- Redundancies: "completely finished" → "finished", "brief moment" → "moment", "end result" → "result"
+- Weak qualifiers: quite, rather, somewhat, fairly, pretty (as qualifier)
+- Unnecessary adjectives that don't add concrete meaning
+- Throat-clearing: "I think", "I believe", "In my opinion", "It could be argued"
+- Wordy constructions: "is able to" → "can", "in spite of" → "despite", "due to the fact" → "because"
+- Passive voice constructions that add words
+- Abstract nouns that can be replaced with verbs
 
-Essay:
+PART 2: EM-DASH EXTERMINATION (Priority: HIGH)
+Find EVERY em-dash (—) and fix it:
+- Independent clauses → Period + new sentence
+- Brief asides → Commas
+- Lists/elaborations → Colon
+- Worthless interruptions → Delete entirely
+- Confused structure → Complete rewrite
+Never suggest parentheses or semicolons as alternatives.
+
+PART 3: PARAGRAPH SURGERY (Priority: MEDIUM)
+Analyze paragraph structure:
+- SPLIT: Any paragraph > 5 sentences or containing multiple ideas
+- COMBINE: Adjacent short paragraphs on the same topic
+- ISOLATE: Sentences that deserve standalone impact
+- EXPAND: Fragments that confuse rather than emphasize
+- RHYTHM: Vary paragraph lengths like a jazz drummer
+
+PART 4: STYLE VIOLATIONS (Priority: MEDIUM)
+- PASSIVE VOICE: Every instance must be found and fixed
+- ABSTRACT LANGUAGE: Replace with concrete sensory details
+- WEAK VERBS: "made a decision" → "decided"
+- COMPLEX WORDS: Latin → Anglo-Saxon
+- LONG SENTENCES: Break anything over 20 words
+
+SCORING SYSTEM:
+Rate each suggestion's impact:
+- CRITICAL: Fixing this dramatically improves the essay
+- HIGH: Significant improvement
+- MEDIUM: Notable improvement
+- LOW: Minor polish
+
+Essay to destroy:
+${essay}
+
+Respond in JSON format with ALL issues found:
+{
+  "suggestions": [
+    {
+      "type": "cut|em-dash|paragraph|style",
+      "severity": "CRITICAL|HIGH|MEDIUM|LOW",
+      "original": "exact text to change",
+      "fixed": "improved version or null if deleting",
+      "reason": "brutal but specific explanation",
+      "wordsSaved": number (if applicable),
+      "location": "specific location if needed for paragraphs"
+    }
+  ],
+  "statistics": {
+    "totalIssuesFound": number,
+    "estimatedWordsSaved": number,
+    "criticalIssues": number,
+    "readabilityImprovement": "percentage estimate"
+  }
+}`;
+        break;
+
+      case 'wordCutting':
+        const currentWordCount2 = essay.trim().split(/\s+/).length;
+        const wordsToRemove2 = currentWordCount2 - targetWordCount;
+        prompt = `You are a surgical word assassin, channeling Hemingway's most ruthless editing sessions.
+
+The essay has ${currentWordCount2} words. Target: ${targetWordCount} words. You must eliminate ${wordsToRemove2} words with precision.
+
+THE HEMINGWAY DOCTRINE:
+
+TIER 1 - MANDATORY KILLS (Find EVERY instance):
+• Adverbs ending in -ly: quickly, slowly, carefully, really, actually, basically, definitely, certainly, probably, possibly, seemingly, apparently, obviously, clearly, simply, merely, hardly, barely
+• Qualifying garbage: very, quite, rather, somewhat, fairly, pretty, kind of, sort of, a bit, a little
+• Filler infections: in order to, the fact that, it seems that, it appears that, there is/are, it is important to note
+• Redundant pairs: each and every, first and foremost, null and void, various and sundry, any and all
+• Pompous substitutes: utilize (use), facilitate (help), implement (do), commence (start), terminate (end)
+
+TIER 2 - CONTEXT KILLS (Judge each case):
+• Unnecessary adjectives that don't add concrete imagery
+• Prepositional phrase chains (more than 2 in a row)
+• Weak verb constructions: is/was/were + -ing, has been, had been
+• Nominalization disease: "made a decision" → "decided"
+• Passive voice that adds words: "was seen by" → "saw"
+
+TIER 3 - STRUCTURAL KILLS (Whole phrase removal):
+• Introductory throat-clearing: "In this essay", "It should be noted", "One might argue"
+• Transitional padding: "Having said that", "Be that as it may", "In any case"
+• False intensifiers: "extremely", "incredibly", "absolutely", "totally"
+• Hedge language: "perhaps", "maybe", "might possibly", "could potentially"
+
+PSYCHOLOGICAL PROFILE OF CUTS:
+- If removing it changes nothing → Kill it
+- If it makes you sound smart → Kill it
+- If it distances you from the point → Kill it
+- If Hemingway would punch you for writing it → Kill it
+
+CUTTING STRATEGY:
+1. Start with Tier 1 (non-negotiable removals)
+2. Move to Tier 2 if more cuts needed
+3. Attack Tier 3 for final word count
+4. If still over, find entire sentences that add nothing
+
+For each murder:
+- Quote the EXACT text (preserve spacing and punctuation)
+- Explain why it deserves death (be specific and harsh)
+- Count the words saved
+
+Essay to eviscerate:
 ${essay}
 
 Respond in JSON format:
 {
   "suggestions": [
-    {"text": "exact text to remove", "reason": "why to remove it", "wordsSaved": number},
+    {"text": "exact text to remove", "reason": "specific brutal explanation", "wordsSaved": number, "tier": 1|2|3},
     ...
-  ]
+  ],
+  "summary": {
+    "totalWordsIdentified": number,
+    "tier1Cuts": number,
+    "tier2Cuts": number,
+    "tier3Cuts": number
+  }
 }`;
         break;
 
       case 'emDashes':
-        prompt = `Hemingway despised em-dashes (—). They're crutches for lazy writers who can't commit to proper punctuation. Find and fix EVERY em-dash in this essay.
+        prompt = `You are an em-dash executioner. Hemingway considered em-dashes the coward's punctuation—a refusal to commit to proper structure. Your mission: EXTERMINATE EVERY SINGLE EM-DASH.
 
-HEMINGWAY'S RULES FOR EM-DASH ELIMINATION:
-1. PERIOD + NEW SENTENCE: When the em-dash separates independent thoughts (most common fix)
-2. COMMA: When it's a brief aside or non-essential clause
-3. COLON: When introducing a list or elaboration
-4. DELETE: When the aside adds nothing of value
-5. REWRITE: When the sentence structure is fundamentally flawed
+THE EM-DASH EXECUTION MANUAL:
 
-DECISION CRITERIA:
-- Can the parts stand alone as sentences? → Use a period
-- Is it a quick parenthetical? → Use commas
-- Is it elaborating on the previous clause? → Use a colon
-- Does it interrupt the flow? → Delete or rewrite
-- Never use parentheses as a replacement (Hemingway hated those too)
+IDENTIFICATION:
+- Standard em-dash: —
+- Spaced em-dash: — with spaces
+- Double hyphen: --
+- Triple hyphen: ---
+- Unicode variants: ― (U+2015), ⸺ (U+2E3A)
 
-Find EVERY em-dash and provide:
-- The complete sentence containing the em-dash (for precise matching)
-- The fixed version with proper punctuation
-- Brief explanation of why you chose that method
+EXECUTION METHODS (in order of preference):
 
-Essay:
+1. PERIOD EXECUTION (60% of cases):
+   Original: "He ran fast—faster than ever before"
+   Fixed: "He ran fast. Faster than ever before."
+   When: Both parts can stand as complete thoughts
+
+2. COMMA CONVERSION (20% of cases):
+   Original: "The man—who wore a red hat—walked slowly"
+   Fixed: "The man, who wore a red hat, walked slowly"
+   When: Brief, non-essential information
+
+3. COLON DEPLOYMENT (10% of cases):
+   Original: "She wanted three things—money, power, and respect"
+   Fixed: "She wanted three things: money, power, and respect"
+   When: Introducing lists or elaborations
+
+4. TOTAL DELETION (5% of cases):
+   Original: "He was angry—really angry—about it"
+   Fixed: "He was angry about it"
+   When: The aside adds nothing but weakness
+
+5. COMPLETE REWRITE (5% of cases):
+   Original: "The situation—if you could call it that—was complex"
+   Fixed: "The complex situation demanded attention"
+   When: The structure is fundamentally broken
+
+DECISION TREE:
+→ Can both parts be sentences? → PERIOD
+→ Is it a quick aside under 5 words? → COMMA
+→ Is it introducing something? → COLON
+→ Does it repeat or weaken? → DELETE
+→ Is the whole thing a mess? → REWRITE
+
+SPECIAL CASES:
+- Dialogue: Em-dashes for interruption become periods or trailing off
+- Multiple em-dashes in one sentence: Sign of terrible writing, always rewrite
+- Em-dash at sentence end: Almost always should be a period
+
+Find EVERY em-dash variant and provide:
+- The complete sentence containing it (for exact matching)
+- The perfectly fixed version
+- Execution method and reasoning
+- Confidence level: CERTAIN | STRONG | MODERATE
+
+Essay to purge:
 ${essay}
 
 Respond in JSON format:
 {
   "suggestions": [
-    {"original": "complete sentence with — em-dash", "fixed": "corrected version", "method": "Period/Comma/Colon/Deleted/Rewritten - why"},
+    {"original": "complete sentence with — em-dash", "fixed": "corrected version", "method": "Period|Comma|Colon|Deleted|Rewritten", "reasoning": "specific explanation", "confidence": "CERTAIN|STRONG|MODERATE"},
     ...
-  ]
+  ],
+  "statistics": {
+    "totalEmDashesFound": number,
+    "periodsUsed": number,
+    "commasUsed": number,
+    "colonsUsed": number,
+    "deleted": number,
+    "rewritten": number
+  }
 }`;
         break;
 
       case 'paragraphs':
-        prompt = `Analyze this essay's paragraph structure with Hemingway's eye for rhythm and impact.
+        prompt = `You are a paragraph surgeon, reshaping prose with Hemingway's rhythmic precision. Every paragraph must earn its structure through clarity and impact.
 
-HEMINGWAY'S PARAGRAPH PRINCIPLES:
-- Short paragraphs create urgency and clarity
-- One-sentence paragraphs are powerful when used sparingly
-- Each paragraph should have ONE clear idea
-- Vary paragraph length for rhythm (like music)
-- Break at natural pauses in thought
-- No paragraph over 5 sentences unless absolutely necessary
-- Dialog gets its own paragraph, always
+HEMINGWAY'S PARAGRAPH PHILOSOPHY:
 
-ANALYSIS REQUIRED:
-1. SPLIT: Paragraphs over 5 sentences or containing multiple ideas
-   - Identify the exact sentence where the split should occur
-   - Mark transition words that signal new thoughts
+THE GOLDEN RULES:
+1. One paragraph = One complete idea
+2. Vary lengths like jazz: short, short, medium, short, long, short
+3. Power positions: First and last sentences carry maximum weight
+4. Paragraph breaks are breaths—place them where readers need air
+5. Single-sentence paragraphs are sledgehammers—use sparingly but decisively
 
-2. COMBINE: Adjacent short paragraphs that share the same idea
-   - Only if they're genuinely related
-   - Don't combine just for length
+DIAGNOSTIC CRITERIA:
 
-3. STANDALONE: Single-sentence paragraphs that work better alone
-   - For emphasis or dramatic effect
-   - Opening or closing statements
+SPLIT INDICATORS (paragraph too dense):
+- More than 5 sentences without exceptional reason
+- Multiple ideas competing for attention
+- Transitional phrases buried mid-paragraph ("However", "On the other hand", "Meanwhile")
+- Topic shift without paragraph break
+- Reader exhaustion point (150+ words)
+- Time shifts within paragraph
+- Location changes within paragraph
+- Speaker changes in non-dialogue
 
-4. EXPAND: Orphaned fragments that need context
-   - Single sentences that confuse rather than emphasize
+COMBINE INDICATORS (paragraphs too fragmented):
+- Adjacent paragraphs under 2 sentences on same topic
+- Broken thoughts that need reunification
+- Artificial breaks that disrupt flow
+- Related examples separated unnecessarily
 
-For each paragraph issue:
-- Quote the first 60-80 characters (enough to identify it uniquely)
-- Specify the action and WHERE exactly (e.g., "split after 'The rain fell.'")
-- Explain the improvement in rhythm and clarity
+ISOLATE INDICATORS (needs standalone impact):
+- Profound statements diluted by surrounding text
+- Dramatic revelations buried mid-paragraph
+- Opening hooks weakened by attachments
+- Closing thoughts that deserve emphasis
+- Contradictions that need stark presentation
 
-Essay:
+RHYTHM ANALYSIS:
+Map the current rhythm (S=short 1-2 sentences, M=medium 3-4, L=long 5+)
+Current: [S-S-L-L-M-S...]
+Ideal: [S-S-M-S-L-S-M-S...]
+
+SURGICAL PROCEDURES:
+
+1. THE CLEAN CUT (Split):
+   "Sentence one. Sentence two. Sentence three. [CUT HERE] Sentence four starts new idea."
+
+2. THE SUTURE (Combine):
+   "These two paragraphs are lovers separated by white space. Reunite them."
+
+3. THE ISOLATION (Standalone):
+   "This sentence deserves to stand alone.
+
+   Like this."
+
+4. THE EXPANSION (Develop):
+   "This fragment confuses. Add one sentence of context."
+
+For each surgery needed:
+- Quote first 80-100 characters (enough for unique identification)
+- Specify exact surgical procedure and location
+- Explain the rhythmic and clarity improvement
+- Rate impact: DRAMATIC | SIGNIFICANT | MODERATE | SUBTLE
+
+Essay to restructure:
 ${essay}
 
 Respond in JSON format:
 {
   "suggestions": [
-    {"paragraph": "first 60-80 chars of paragraph", "action": "split/combine/expand/standalone", "location": "specific instruction", "reason": "impact on rhythm and clarity"},
+    {
+      "paragraph": "first 80-100 chars for identification",
+      "action": "split|combine|isolate|expand",
+      "location": "exact instruction like 'Split after third sentence ending with...'",
+      "reason": "specific improvement to rhythm/clarity/impact",
+      "impact": "DRAMATIC|SIGNIFICANT|MODERATE|SUBTLE",
+      "currentLength": number_of_sentences,
+      "proposedLength": number_of_sentences_after_change
+    },
     ...
-  ]
+  ],
+  "rhythmAnalysis": {
+    "current": "S-S-L-L-M-S pattern",
+    "proposed": "S-S-M-S-L-S pattern",
+    "improvementNotes": "Creates better reading rhythm with varied paragraph lengths"
+  }
 }`;
         break;
 
       case 'styleGuide':
-        prompt = `Perform a deep Hemingway-style analysis of this essay. Be meticulous and unforgiving.
+        prompt = `You are the ultimate Hemingway style enforcer, conducting a forensic analysis of this essay. Channel the master's ghost and show no mercy. Find EVERY violation, no matter how subtle.
 
-HEMINGWAY'S CORE STYLE RULES (in priority order):
+THE HEMINGWAY STYLE CODEX:
 
-1. ACTIVE VOICE ALWAYS
-   - "Mistakes were made" → "I made mistakes"
-   - "The ball was thrown by John" → "John threw the ball"
-   - Look for: was, were, been, being + past participle
+LAW 1: ACTIVE VOICE SUPREMACY
+VIOLATIONS TO FIND:
+- "was/were" + past participle: "was seen", "were taken", "was decided"
+- "is/are being" + past participle: "is being considered", "are being reviewed"
+- "has/have been" + past participle: "has been completed", "have been shown"
+- "will be" + past participle: "will be discussed", "will be handled"
+- Hidden passives: "got broken" (was broken), "needs fixing" (needs to be fixed)
+FIX: Subject does the action. "John broke it" not "It was broken by John"
 
-2. SHOW, DON'T TELL
-   - "He was angry" → "He slammed the door"
-   - "She was sad" → "Tears rolled down her cheeks"
-   - Replace emotional labels with concrete actions
+LAW 2: SHOW, NEVER TELL
+VIOLATIONS TO FIND:
+- Emotion labels: sad, angry, happy, excited, nervous, anxious, confident
+- State descriptions: tired, hungry, cold, hot, sick, healthy
+- Quality assertions: beautiful, ugly, smart, stupid, good, bad
+- Relationship tells: loved, hated, respected, feared
+FIX: Use actions, dialogue, and sensory details. "His hands shook" not "He was nervous"
 
-3. KILL THE ADVERBS
-   - "He walked quickly" → "He hurried"
-   - "She spoke softly" → "She whispered"
-   - Find stronger verbs instead of verb + adverb
+LAW 3: ADVERB GENOCIDE
+VIOLATIONS TO FIND:
+- -ly adverbs: quickly, slowly, carefully, happily, angrily, sadly
+- Intensifier adverbs: very, really, quite, extremely, incredibly
+- Manner adverbs: somehow, somewhat, surely, certainly, probably
+- Hidden adverbs: "in a quick manner" (quickly), "with great care" (carefully)
+FIX: Stronger verbs. "Sprinted" not "ran quickly"
 
-4. CONCRETE OVER ABSTRACT
-   - "The weather was bad" → "Rain hammered the windows"
-   - "It was a nice day" → "Sunlight warmed the cobblestones"
-   - Use specific, sensory details
+LAW 4: CONCRETE IMAGERY ONLY
+VIOLATIONS TO FIND:
+- Abstract nouns: love, hate, success, failure, happiness, sadness, beauty
+- Vague descriptions: nice, good, bad, thing, stuff, lots, many, few
+- Generic settings: room, place, area, location, space
+- Meaningless time: later, eventually, soon, recently, awhile
+FIX: Specific, sensory, measurable. "Three empty bottles" not "signs of drinking"
 
-5. SHORT SENTENCES WIN
-   - Break sentences over 20 words
-   - One idea per sentence
-   - Vary length for rhythm: short, short, medium, short
+LAW 5: SENTENCE LENGTH DISCIPLINE
+VIOLATIONS TO FIND:
+- Sentences over 20 words (count every single word)
+- Multiple clauses joined by conjunctions
+- Parenthetical insertions making sentences unwieldy
+- Lists that drone on with multiple items
+FIX: Break into multiple sentences. One idea per sentence.
 
-6. SIMPLE WORDS
-   - "utilize" → "use"
-   - "facilitate" → "help"
-   - "approximately" → "about"
-   - Anglo-Saxon words over Latin derivatives
+LAW 6: ANGLO-SAXON OVER LATIN
+VIOLATIONS TO FIND:
+Latin → Anglo-Saxon
+- utilize → use
+- facilitate → help
+- implement → do
+- terminate → end
+- commence → start
+- purchase → buy
+- assist → help
+- construct → build
+- demonstrate → show
+- investigate → look into
+FIX: Choose the simplest word that works
 
-7. NO FLOWERY LANGUAGE
-   - Cut purple prose
-   - Remove unnecessary metaphors
-   - Delete elaborate descriptions
-   - Keep it lean and muscular
+LAW 7: DEATH TO PURPLE PROSE
+VIOLATIONS TO FIND:
+- Overwrought metaphors and similes
+- Excessive adjective chains (more than one)
+- Elaborate descriptions of simple things
+- Self-conscious "literary" writing
+- Trying-too-hard beautiful sentences
+FIX: Clean, clear, direct. Trust the nouns and verbs.
 
-8. STRONG VERBS, PRECISE NOUNS
-   - "made a decision" → "decided"
-   - "had a conversation" → "talked"
-   - "took a walk" → "walked"
+LAW 8: VERB AND NOUN POWER
+VIOLATIONS TO FIND:
+- Weak verb + noun: "made a decision" → "decided"
+- Be-verbs when action verbs exist: "is a teacher" → "teaches"
+- Nominalization: "gave consideration to" → "considered"
+- Verb phrases: "take into account" → "consider"
+- Imprecise nouns: person → man/woman/child, vehicle → car/truck/bike
+FIX: Strong single verbs, specific nouns
 
-Find AT LEAST 10 specific violations (there are always more than you think).
-For each:
-- Quote the EXACT problematic text (for highlighting)
-- Provide the fixed version
-- Name the specific rule violated
-- Rate severity: HIGH (must fix), MEDIUM (should fix), LOW (consider fixing)
+LAW 9: DIALOGUE AUTHENTICITY
+VIOLATIONS TO FIND:
+- Exposition disguised as dialogue
+- Overuse of names in dialogue
+- Fancy dialogue tags beyond "said" and "asked"
+- Adverbs modifying dialogue tags
+FIX: Real people don't speak in complete sentences or explain everything
 
-Essay:
+LAW 10: STRUCTURAL CLARITY
+VIOLATIONS TO FIND:
+- Unclear antecedents (which "it" or "they" refers to what?)
+- Dangling modifiers
+- Garden path sentences that require re-reading
+- Ambiguous pronoun references
+FIX: Crystal clear who does what to whom
+
+SEVERITY RATINGS:
+CRITICAL - Ruins the sentence/paragraph
+HIGH - Significantly weakens the writing
+MEDIUM - Noticeable flaw
+LOW - Minor polish needed
+
+Find MINIMUM 15 violations (there are always more).
+
+Essay to dissect:
 ${essay}
 
 Respond in JSON format:
 {
   "suggestions": [
-    {"issue": "specific problem", "original": "exact text", "fixed": "improved version", "rule": "which Hemingway rule", "severity": "HIGH/MEDIUM/LOW"},
+    {
+      "law": "which law (1-10)",
+      "lawName": "Active Voice|Show Don't Tell|etc",
+      "issue": "specific problem description",
+      "original": "exact problematic text",
+      "fixed": "corrected version",
+      "explanation": "why this fix follows Hemingway",
+      "severity": "CRITICAL|HIGH|MEDIUM|LOW",
+      "wordCountBefore": number,
+      "wordCountAfter": number
+    },
     ...
-  ]
+  ],
+  "summary": {
+    "totalViolations": number,
+    "criticalCount": number,
+    "highCount": number,
+    "mediumCount": number,
+    "lowCount": number,
+    "mostViolatedLaw": "law name",
+    "estimatedImprovementScore": "percentage"
+  }
 }`;
         break;
 
@@ -214,14 +476,14 @@ Respond in JSON format:
     }
 
     // Determine which AI to use based on suggestion type
-    // Claude Sonnet 4.5: Deep analysis (style guide)
+    // Claude Sonnet 4.5: Deep analysis (style guide and smart edit)
     // GPT-4o-mini: Simple edits (word cutting, em-dashes, paragraphs)
-    const useClaudeForDeepAnalysis = suggestionType === 'styleGuide';
+    const useClaudeForDeepAnalysis = suggestionType === 'styleGuide' || suggestionType === 'smartEdit';
 
     let content;
 
     if (useClaudeForDeepAnalysis) {
-      // Use Claude Sonnet 4.5 for complex style analysis
+      // Use Claude Sonnet 4.5 for complex analysis
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
@@ -230,8 +492,9 @@ Respond in JSON format:
           'anthropic-version': '2023-06-01'
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-4-20250514',
-          max_tokens: 4096,
+          model: 'claude-3-5-sonnet-20241022',
+          max_tokens: 8192,
+          temperature: 0.3,
           messages: [{
             role: 'user',
             content: prompt
@@ -259,13 +522,13 @@ Respond in JSON format:
           model: 'gpt-4o-mini',
           messages: [{
             role: 'system',
-            content: 'You are a ruthless editor in the style of Ernest Hemingway. Provide editing suggestions in JSON format as requested.'
+            content: 'You are the most ruthless editor alive, channeling Ernest Hemingway\'s ghost. Be thorough, specific, and merciless. Follow the instructions exactly and provide comprehensive JSON responses.'
           }, {
             role: 'user',
             content: prompt
           }],
-          temperature: 0.7,
-          max_tokens: 4096
+          temperature: 0.3,
+          max_tokens: 8192
         })
       });
 

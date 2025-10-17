@@ -15,7 +15,7 @@ CREATE TABLE public.essays (
     content TEXT NOT NULL,
     target_word_count INTEGER DEFAULT 500,
     word_count INTEGER DEFAULT 0,
-    folder TEXT NOT NULL CHECK (folder IN ('drafts', 'completed')),
+    folder TEXT NOT NULL CHECK (folder IN ('ideas', 'drafts', 'completed')),
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -63,9 +63,10 @@ CREATE TRIGGER set_updated_at
 
 -- Optional: Create a view for essay statistics (optional)
 CREATE VIEW public.user_essay_stats AS
-SELECT 
+SELECT
     user_id,
     COUNT(*) as total_essays,
+    COUNT(*) FILTER (WHERE folder = 'ideas') as ideas_count,
     COUNT(*) FILTER (WHERE folder = 'drafts') as draft_count,
     COUNT(*) FILTER (WHERE folder = 'completed') as completed_count,
     AVG(word_count) as avg_word_count,
