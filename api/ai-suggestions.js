@@ -492,8 +492,8 @@ Respond in JSON format:
           'anthropic-version': '2023-06-01'
         },
         body: JSON.stringify({
-          model: 'claude-3-5-sonnet-20241022',
-          max_tokens: 8192, // Claude 3.5 Sonnet maximum
+          model: 'claude-sonnet-4-5-20250929',
+          max_tokens: 8192,
           temperature: 0.3,
           messages: [{
             role: 'user',
