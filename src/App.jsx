@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive } from 'lucide-react';
+import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline } from 'lucide-react';
 import { auth, essays as essaysAPI } from './supabase';
 import AuthComponent from './AuthComponent';
 import DarkModeToggle from './DarkModeToggle';
@@ -13,7 +13,13 @@ function HemingwaysDesk() {
   // Essay Management State
   const [essays, setEssays] = useState({
     drafts: [],
-    completed: []
+    completed: [],
+    ideas: []
+  });
+  const [foldersCollapsed, setFoldersCollapsed] = useState({
+    drafts: false,
+    completed: false,
+    ideas: false
   });
   const [currentEssay, setCurrentEssay] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -35,6 +41,9 @@ function HemingwaysDesk() {
   const [aiError, setAiError] = useState(null);
   const [activeSuggestionType, setActiveSuggestionType] = useState('wordCutting');
 
+  // Textarea ref for markdown formatting
+  const textareaRef = React.useRef(null);
+
   // Initialize authentication and load user data
   useEffect(() => {
     let authSubscription;
@@ -54,7 +63,7 @@ function HemingwaysDesk() {
             await loadUserEssays();
           } else {
             setUser(null);
-            setEssays({ drafts: [], completed: [] });
+            setEssays({ drafts: [], completed: [], ideas: [] });
           }
         });
         
@@ -88,7 +97,8 @@ function HemingwaysDesk() {
 
       const groupedEssays = {
         drafts: data?.filter(essay => essay.folder === 'drafts') || [],
-        completed: data?.filter(essay => essay.folder === 'completed') || []
+        completed: data?.filter(essay => essay.folder === 'completed') || [],
+        ideas: data?.filter(essay => essay.folder === 'ideas') || []
       };
       
       setEssays(groupedEssays);
@@ -275,7 +285,7 @@ function HemingwaysDesk() {
     try {
       await auth.signOut();
       setUser(null);
-      setEssays({ drafts: [], completed: [] });
+      setEssays({ drafts: [], completed: [], ideas: [] });
       setCurrentEssay(null);
     } catch (error) {
       console.error('Sign out error:', error);
@@ -285,6 +295,73 @@ function HemingwaysDesk() {
 
   // Word count calculation
   const currentWordCount = essay.trim() ? essay.trim().split(/\s+/).length : 0;
+
+  // Helper function to format date/time
+  const formatDateTime = (dateString) => {
+    const date = new Date(dateString);
+    const month = date.getMonth() + 1;
+    const day = date.getDate();
+    const year = date.getFullYear();
+    let hours = date.getHours();
+    const minutes = date.getMinutes().toString().padStart(2, '0');
+    const ampm = hours >= 12 ? 'pm' : 'am';
+    hours = hours % 12 || 12;
+    return `${month}/${day}/${year} @ ${hours}:${minutes}${ampm}`;
+  };
+
+  // Helper function to convert number to Roman numeral
+  const toRoman = (num) => {
+    if (!num || isNaN(num)) return '';
+    const romanMap = [
+      [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+      [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+      [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+    ];
+    let result = '';
+    let n = parseInt(num);
+    for (let [value, letter] of romanMap) {
+      while (n >= value) {
+        result += letter;
+        n -= value;
+      }
+    }
+    return result;
+  };
+
+  // Toggle folder collapse
+  const toggleFolder = (folderName) => {
+    setFoldersCollapsed(prev => ({
+      ...prev,
+      [folderName]: !prev[folderName]
+    }));
+  };
+
+  // Markdown formatting functions
+  const applyFormatting = (prefix, suffix = prefix) => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selectedText = essay.substring(start, end);
+
+    if (selectedText) {
+      const formattedText = prefix + selectedText + suffix;
+      const newText = essay.substring(0, start) + formattedText + essay.substring(end);
+      setEssay(newText);
+      setUnsavedChanges(true);
+
+      // Restore cursor position after formatting
+      setTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(start + prefix.length, end + prefix.length);
+      }, 0);
+    }
+  };
+
+  const handleBold = () => applyFormatting('**');
+  const handleItalic = () => applyFormatting('*');
+  const handleUnderline = () => applyFormatting('<u>', '</u>');
 
   // Show authentication screen if not logged in
   if (!user) {
@@ -327,125 +404,213 @@ function HemingwaysDesk() {
         {/* Essay Lists */}
         <div className="flex-1 overflow-y-auto">
           {/* Drafts Section */}
-          <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-            <div className="flex items-center gap-2 mb-3">
+          <div className="border-b border-gray-200 dark:border-gray-700">
+            <button
+              onClick={() => toggleFolder('drafts')}
+              className="w-full p-4 flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+            >
+              {foldersCollapsed.drafts ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
               <FolderOpen size={18} className="text-amber-600" />
               <h3 className="font-semibold text-gray-700 dark:text-gray-300">Drafts</h3>
-              <span className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">({essays.drafts.length})</span>
-            </div>
-            <div className="space-y-2">
-              {essays.drafts.length === 0 ? (
-                <p className="text-sm text-gray-400 dark:text-gray-500 italic">No drafts yet</p>
-              ) : (
-                essays.drafts.map((essayItem) => (
-                  <div
-                    key={essayItem.id}
-                    className={`p-3 rounded-lg border cursor-pointer transition-all ${
-                      currentEssay?.id === essayItem.id
-                        ? 'bg-indigo-50 border-indigo-300'
-                        : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
-                        <h4 className="font-medium text-gray-800 dark:text-gray-100 truncate text-sm">
-                          {essayItem.title}
-                        </h4>
-                        {essayItem.subtitle && (
-                          <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 truncate">{essayItem.subtitle}</p>
-                        )}
-                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                          {essayItem.word_count} words
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleMoveEssay(essayItem.id, 'completed');
-                          }}
-                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-green-600 transition-colors"
-                          title="Move to Completed"
-                        >
-                          <Archive size={14} />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteEssay(essayItem.id);
-                          }}
-                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
-                          title="Delete"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+              <span className="text-xs text-gray-500 dark:text-gray-400">({essays.drafts.length})</span>
+            </button>
+            {!foldersCollapsed.drafts && (
+              <div className="px-4 pb-4 space-y-2">
+                {essays.drafts.length === 0 ? (
+                  <p className="text-sm text-gray-400 dark:text-gray-500 italic">No drafts yet</p>
+                ) : (
+                  essays.drafts.map((essayItem) => (
+                    <div
+                      key={essayItem.id}
+                      className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                        currentEssay?.id === essayItem.id
+                          ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-300'
+                          : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
+                          <h4 className="font-medium text-gray-800 dark:text-gray-100 text-xs truncate">
+                            {essayItem.volume && toRoman(essayItem.volume) + ' - '}
+                            {essayItem.number && essayItem.number + ' - '}
+                            {essayItem.title}
+                            {essayItem.subtitle && ' - ' + essayItem.subtitle}
+                          </h4>
+                          <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
+                            {essayItem.updated_at && formatDateTime(essayItem.updated_at)}
+                          </p>
+                          <p className="text-[10px] text-gray-400 dark:text-gray-500">
+                            {essayItem.word_count} words
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMoveEssay(essayItem.id, 'completed');
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-green-600 transition-colors"
+                            title="Move to Completed"
+                          >
+                            <Archive size={12} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteEssay(essayItem.id);
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
+                            title="Delete"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))
-              )}
-            </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Ideas Section */}
+          <div className="border-b border-gray-200 dark:border-gray-700">
+            <button
+              onClick={() => toggleFolder('ideas')}
+              className="w-full p-4 flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+            >
+              {foldersCollapsed.ideas ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+              <Lightbulb size={18} className="text-yellow-500" />
+              <h3 className="font-semibold text-gray-700 dark:text-gray-300">Ideas</h3>
+              <span className="text-xs text-gray-500 dark:text-gray-400">({essays.ideas.length})</span>
+            </button>
+            {!foldersCollapsed.ideas && (
+              <div className="px-4 pb-4 space-y-2">
+                {essays.ideas.length === 0 ? (
+                  <p className="text-sm text-gray-400 dark:text-gray-500 italic">No ideas yet</p>
+                ) : (
+                  essays.ideas.map((essayItem) => (
+                    <div
+                      key={essayItem.id}
+                      className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                        currentEssay?.id === essayItem.id
+                          ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-300'
+                          : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
+                          <h4 className="font-medium text-gray-800 dark:text-gray-100 text-xs truncate">
+                            {essayItem.volume && toRoman(essayItem.volume) + ' - '}
+                            {essayItem.number && essayItem.number + ' - '}
+                            {essayItem.title}
+                            {essayItem.subtitle && ' - ' + essayItem.subtitle}
+                          </h4>
+                          <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
+                            {essayItem.updated_at && formatDateTime(essayItem.updated_at)}
+                          </p>
+                          <p className="text-[10px] text-gray-400 dark:text-gray-500">
+                            {essayItem.word_count} words
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMoveEssay(essayItem.id, 'drafts');
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-amber-600 transition-colors"
+                            title="Move to Drafts"
+                          >
+                            <Edit2 size={12} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteEssay(essayItem.id);
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
+                            title="Delete"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
 
           {/* Completed Section */}
-          <div className="p-4">
-            <div className="flex items-center gap-2 mb-3">
+          <div>
+            <button
+              onClick={() => toggleFolder('completed')}
+              className="w-full p-4 flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+            >
+              {foldersCollapsed.completed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
               <Folder size={18} className="text-green-600" />
               <h3 className="font-semibold text-gray-700 dark:text-gray-300">Completed</h3>
-              <span className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">({essays.completed.length})</span>
-            </div>
-            <div className="space-y-2">
-              {essays.completed.length === 0 ? (
-                <p className="text-sm text-gray-400 dark:text-gray-500 italic">No completed essays yet</p>
-              ) : (
-                essays.completed.map((essayItem) => (
-                  <div
-                    key={essayItem.id}
-                    className={`p-3 rounded-lg border cursor-pointer transition-all ${
-                      currentEssay?.id === essayItem.id
-                        ? 'bg-indigo-50 border-indigo-300'
-                        : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
-                        <h4 className="font-medium text-gray-800 dark:text-gray-100 truncate text-sm">
-                          {essayItem.title}
-                        </h4>
-                        {essayItem.subtitle && (
-                          <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 truncate">{essayItem.subtitle}</p>
-                        )}
-                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                          {essayItem.word_count} words
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleMoveEssay(essayItem.id, 'drafts');
-                          }}
-                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-amber-600 transition-colors"
-                          title="Move to Drafts"
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteEssay(essayItem.id);
-                          }}
-                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
-                          title="Delete"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+              <span className="text-xs text-gray-500 dark:text-gray-400">({essays.completed.length})</span>
+            </button>
+            {!foldersCollapsed.completed && (
+              <div className="px-4 pb-4 space-y-2">
+                {essays.completed.length === 0 ? (
+                  <p className="text-sm text-gray-400 dark:text-gray-500 italic">No completed essays yet</p>
+                ) : (
+                  essays.completed.map((essayItem) => (
+                    <div
+                      key={essayItem.id}
+                      className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                        currentEssay?.id === essayItem.id
+                          ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-300'
+                          : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
+                          <h4 className="font-medium text-gray-800 dark:text-gray-100 text-xs truncate">
+                            {essayItem.volume && toRoman(essayItem.volume) + ' - '}
+                            {essayItem.number && essayItem.number + ' - '}
+                            {essayItem.title}
+                            {essayItem.subtitle && ' - ' + essayItem.subtitle}
+                          </h4>
+                          <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
+                            {essayItem.updated_at && formatDateTime(essayItem.updated_at)}
+                          </p>
+                          <p className="text-[10px] text-gray-400 dark:text-gray-500">
+                            {essayItem.word_count} words
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMoveEssay(essayItem.id, 'drafts');
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-amber-600 transition-colors"
+                            title="Move to Drafts"
+                          >
+                            <Edit2 size={12} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteEssay(essayItem.id);
+                            }}
+                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
+                            title="Delete"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))
-              )}
-            </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -471,8 +636,8 @@ function HemingwaysDesk() {
 
           <div className="flex items-center gap-4">
             <div className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 flex items-center gap-4">
-              <span className={`font-medium ${currentWordCount > targetWordCount ? 'text-red-600' : 'text-gray-700 dark:text-gray-300'}`}>
-                {currentWordCount} / {targetWordCount} words
+              <span className="font-medium text-gray-700 dark:text-gray-300">
+                {currentWordCount} {currentWordCount === 1 ? 'word' : 'words'}
               </span>
               {unsavedChanges && (
                 <span className="text-amber-600 font-medium">• Unsaved</span>
@@ -532,7 +697,7 @@ function HemingwaysDesk() {
                   placeholder="Essay Title"
                   value={essayTitle}
                   onChange={(e) => setEssayTitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                 />
               </div>
               <div className="col-span-4">
@@ -550,12 +715,42 @@ function HemingwaysDesk() {
           {/* Main Editor & AI Panel Container */}
           <div className="flex-1 flex">
             {/* Editor */}
-            <div className="flex-1 p-6">
+            <div className="flex-1 p-6 flex flex-col">
+              {/* Markdown Toolbar */}
+              <div className="mb-3 flex items-center gap-2 p-2 bg-white/60 dark:bg-gray-800/60 rounded-lg border border-gray-200 dark:border-gray-600">
+                <button
+                  onClick={handleBold}
+                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
+                  title="Bold (select text first)"
+                >
+                  <Bold size={18} />
+                </button>
+                <button
+                  onClick={handleItalic}
+                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
+                  title="Italic (select text first)"
+                >
+                  <Italic size={18} />
+                </button>
+                <button
+                  onClick={handleUnderline}
+                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
+                  title="Underline (select text first)"
+                >
+                  <Underline size={18} />
+                </button>
+                <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
+                  Select text and click to format
+                </span>
+              </div>
+
+              {/* Textarea */}
               <textarea
+                ref={textareaRef}
                 value={essay}
                 onChange={(e) => setEssay(e.target.value)}
                 placeholder="Begin writing your essay here. Focus on clear, direct prose in the Hemingway tradition..."
-                className="w-full h-full p-6 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner"
+                className="flex-1 w-full p-6 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner"
                 style={{ fontFamily: "'Crimson Text', Georgia, serif" }}
               />
             </div>
