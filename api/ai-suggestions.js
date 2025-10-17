@@ -29,13 +29,28 @@ export default async function handler(req, res) {
       case 'wordCutting':
         const currentWordCount = essay.trim().split(/\s+/).length;
         const wordsToRemove = currentWordCount - targetWordCount;
-        prompt = `You are a ruthless editor in the style of Ernest Hemingway. The essay below is ${currentWordCount} words but needs to be cut to ${targetWordCount} words (remove ${wordsToRemove} words).
+        prompt = `You are a ruthless editor channeling Ernest Hemingway's minimalist style. The essay is ${currentWordCount} words and must be cut to ${targetWordCount} words (remove ${wordsToRemove} words).
 
-Provide SPECIFIC sentences or phrases to cut. For each suggestion:
-1. Quote the exact text to remove
-2. Briefly explain why it should be cut (redundant, verbose, unnecessary detail, etc.)
+HEMINGWAY'S PRINCIPLES:
+- Cut ruthlessly. If a word doesn't earn its place, it goes.
+- Remove ALL adverbs ending in -ly (quickly, slowly, carefully, etc.)
+- Delete filler phrases: "in order to", "the fact that", "it seems that", "kind of", "sort of"
+- Eliminate redundancy: Why say "completely finished" when "finished" works?
+- Remove weak qualifiers: very, really, quite, rather, somewhat
+- Cut unnecessary adjectives: Let nouns and verbs do the work
+- Delete throat-clearing phrases at the beginning of sentences
 
-Be direct and brutal. Hemingway would cut the fat without mercy.
+PRIORITY ORDER FOR CUTS:
+1. Adverbs and unnecessary adjectives
+2. Redundant phrases and filler words
+3. Overly detailed descriptions
+4. Repetitive ideas stated multiple times
+5. Tangential information that doesn't advance the main point
+
+For each suggestion, provide:
+- The EXACT text to remove (must match precisely for highlighting)
+- A brief, harsh reason (be brutally honest)
+- Approximate word count saved
 
 Essay:
 ${essay}
@@ -43,18 +58,33 @@ ${essay}
 Respond in JSON format:
 {
   "suggestions": [
-    {"text": "exact text to remove", "reason": "why to remove it"},
+    {"text": "exact text to remove", "reason": "why to remove it", "wordsSaved": number},
     ...
   ]
 }`;
         break;
 
       case 'emDashes':
-        prompt = `Hemingway NEVER used em-dashes. Find all em-dashes (—) in this essay and suggest how to fix them. Options:
-1. Replace with a period and split into two sentences
-2. Replace with a comma
-3. Remove entirely
-4. Rewrite the sentence
+        prompt = `Hemingway despised em-dashes (—). They're crutches for lazy writers who can't commit to proper punctuation. Find and fix EVERY em-dash in this essay.
+
+HEMINGWAY'S RULES FOR EM-DASH ELIMINATION:
+1. PERIOD + NEW SENTENCE: When the em-dash separates independent thoughts (most common fix)
+2. COMMA: When it's a brief aside or non-essential clause
+3. COLON: When introducing a list or elaboration
+4. DELETE: When the aside adds nothing of value
+5. REWRITE: When the sentence structure is fundamentally flawed
+
+DECISION CRITERIA:
+- Can the parts stand alone as sentences? → Use a period
+- Is it a quick parenthetical? → Use commas
+- Is it elaborating on the previous clause? → Use a colon
+- Does it interrupt the flow? → Delete or rewrite
+- Never use parentheses as a replacement (Hemingway hated those too)
+
+Find EVERY em-dash and provide:
+- The complete sentence containing the em-dash (for precise matching)
+- The fixed version with proper punctuation
+- Brief explanation of why you chose that method
 
 Essay:
 ${essay}
@@ -62,19 +92,44 @@ ${essay}
 Respond in JSON format:
 {
   "suggestions": [
-    {"original": "sentence with — em-dash", "fixed": "corrected version", "method": "what you did"},
+    {"original": "complete sentence with — em-dash", "fixed": "corrected version", "method": "Period/Comma/Colon/Deleted/Rewritten - why"},
     ...
   ]
 }`;
         break;
 
       case 'paragraphs':
-        prompt = `Analyze this essay's paragraph structure. Suggest:
-1. Long paragraphs that should be split (and where)
-2. Short paragraphs that should be combined
-3. Single-sentence paragraphs that need expansion or merging
+        prompt = `Analyze this essay's paragraph structure with Hemingway's eye for rhythm and impact.
 
-Hemingway used short, punchy paragraphs. Apply that principle.
+HEMINGWAY'S PARAGRAPH PRINCIPLES:
+- Short paragraphs create urgency and clarity
+- One-sentence paragraphs are powerful when used sparingly
+- Each paragraph should have ONE clear idea
+- Vary paragraph length for rhythm (like music)
+- Break at natural pauses in thought
+- No paragraph over 5 sentences unless absolutely necessary
+- Dialog gets its own paragraph, always
+
+ANALYSIS REQUIRED:
+1. SPLIT: Paragraphs over 5 sentences or containing multiple ideas
+   - Identify the exact sentence where the split should occur
+   - Mark transition words that signal new thoughts
+
+2. COMBINE: Adjacent short paragraphs that share the same idea
+   - Only if they're genuinely related
+   - Don't combine just for length
+
+3. STANDALONE: Single-sentence paragraphs that work better alone
+   - For emphasis or dramatic effect
+   - Opening or closing statements
+
+4. EXPAND: Orphaned fragments that need context
+   - Single sentences that confuse rather than emphasize
+
+For each paragraph issue:
+- Quote the first 60-80 characters (enough to identify it uniquely)
+- Specify the action and WHERE exactly (e.g., "split after 'The rain fell.'")
+- Explain the improvement in rhythm and clarity
 
 Essay:
 ${essay}
@@ -82,23 +137,65 @@ ${essay}
 Respond in JSON format:
 {
   "suggestions": [
-    {"paragraph": "first ~50 chars of paragraph", "action": "split/combine/expand", "reason": "why"},
+    {"paragraph": "first 60-80 chars of paragraph", "action": "split/combine/expand/standalone", "location": "specific instruction", "reason": "impact on rhythm and clarity"},
     ...
   ]
 }`;
         break;
 
       case 'styleGuide':
-        prompt = `Analyze this essay for style improvements in the Hemingway tradition:
-- Simple, direct language
-- Short sentences
-- Active voice over passive
-- Concrete details over abstractions
-- No adverbs (especially -ly words)
-- No flowery language
-- Show, don't tell
+        prompt = `Perform a deep Hemingway-style analysis of this essay. Be meticulous and unforgiving.
 
-Find specific violations and suggest fixes.
+HEMINGWAY'S CORE STYLE RULES (in priority order):
+
+1. ACTIVE VOICE ALWAYS
+   - "Mistakes were made" → "I made mistakes"
+   - "The ball was thrown by John" → "John threw the ball"
+   - Look for: was, were, been, being + past participle
+
+2. SHOW, DON'T TELL
+   - "He was angry" → "He slammed the door"
+   - "She was sad" → "Tears rolled down her cheeks"
+   - Replace emotional labels with concrete actions
+
+3. KILL THE ADVERBS
+   - "He walked quickly" → "He hurried"
+   - "She spoke softly" → "She whispered"
+   - Find stronger verbs instead of verb + adverb
+
+4. CONCRETE OVER ABSTRACT
+   - "The weather was bad" → "Rain hammered the windows"
+   - "It was a nice day" → "Sunlight warmed the cobblestones"
+   - Use specific, sensory details
+
+5. SHORT SENTENCES WIN
+   - Break sentences over 20 words
+   - One idea per sentence
+   - Vary length for rhythm: short, short, medium, short
+
+6. SIMPLE WORDS
+   - "utilize" → "use"
+   - "facilitate" → "help"
+   - "approximately" → "about"
+   - Anglo-Saxon words over Latin derivatives
+
+7. NO FLOWERY LANGUAGE
+   - Cut purple prose
+   - Remove unnecessary metaphors
+   - Delete elaborate descriptions
+   - Keep it lean and muscular
+
+8. STRONG VERBS, PRECISE NOUNS
+   - "made a decision" → "decided"
+   - "had a conversation" → "talked"
+   - "took a walk" → "walked"
+
+Find AT LEAST 10 specific violations (there are always more than you think).
+For each:
+- Quote the EXACT problematic text (for highlighting)
+- Provide the fixed version
+- Name the specific rule violated
+- Rate severity: HIGH (must fix), MEDIUM (should fix), LOW (consider fixing)
 
 Essay:
 ${essay}
@@ -106,7 +203,7 @@ ${essay}
 Respond in JSON format:
 {
   "suggestions": [
-    {"issue": "passive voice", "original": "text", "fixed": "improved version", "rule": "use active voice"},
+    {"issue": "specific problem", "original": "exact text", "fixed": "improved version", "rule": "which Hemingway rule", "severity": "HIGH/MEDIUM/LOW"},
     ...
   ]
 }`;

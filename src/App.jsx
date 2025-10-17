@@ -41,6 +41,10 @@ function HemingwaysDesk() {
   const [aiError, setAiError] = useState(null);
   const [activeSuggestionType, setActiveSuggestionType] = useState('wordCutting');
 
+  // Highlighting State
+  const [highlightedText, setHighlightedText] = useState(null);
+  const [originalEditorHTML, setOriginalEditorHTML] = useState('');
+
   // Editor ref for WYSIWYG formatting
   const editorRef = React.useRef(null);
 
@@ -384,6 +388,137 @@ function HemingwaysDesk() {
       const content = editorRef.current.innerHTML;
       setEssay(content);
       setUnsavedChanges(true);
+    }
+  };
+
+  // Highlight text in the editor
+  const highlightTextInEditor = (textToHighlight, isParagraph = false) => {
+    if (!editorRef.current || !textToHighlight) return;
+
+    // Save current HTML before highlighting
+    const currentHTML = editorRef.current.innerHTML;
+    setOriginalEditorHTML(currentHTML);
+
+    // Special handling for paragraph highlighting
+    if (isParagraph) {
+      const paragraphStart = textToHighlight.replace('...', '').trim();
+      const textContent = editorRef.current.textContent;
+      const paragraphIndex = textContent.indexOf(paragraphStart);
+
+      if (paragraphIndex !== -1) {
+        // Find the paragraph boundaries
+        let startIndex = paragraphIndex;
+        let endIndex = textContent.indexOf('\n\n', paragraphIndex);
+        if (endIndex === -1) endIndex = textContent.length;
+
+        // Find the previous paragraph break
+        for (let i = paragraphIndex - 1; i >= 0; i--) {
+          if (textContent[i] === '\n' && textContent[i-1] === '\n') {
+            startIndex = i + 1;
+            break;
+          } else if (i === 0) {
+            startIndex = 0;
+          }
+        }
+
+        const fullParagraph = textContent.substring(startIndex, endIndex).trim();
+        return highlightTextInEditor(fullParagraph, false);
+      }
+      return false;
+    }
+
+    // Create a text node walker to find text
+    const walker = document.createTreeWalker(
+      editorRef.current,
+      NodeFilter.SHOW_TEXT,
+      null,
+      false
+    );
+
+    const textNodes = [];
+    let node;
+    while (node = walker.nextNode()) {
+      textNodes.push(node);
+    }
+
+    // Find and highlight matching text
+    let highlighted = false;
+    for (const textNode of textNodes) {
+      const nodeText = textNode.nodeValue;
+      const index = nodeText.indexOf(textToHighlight);
+
+      if (index !== -1) {
+        // Create highlighted span with animation
+        const span = document.createElement('span');
+        span.className = 'text-highlight editor-highlight';
+        span.style.animation = 'highlightPulse 0.6s ease-out';
+
+        // Split the text node
+        const beforeText = nodeText.substring(0, index);
+        const highlightedText = nodeText.substring(index, index + textToHighlight.length);
+        const afterText = nodeText.substring(index + textToHighlight.length);
+
+        const parentNode = textNode.parentNode;
+
+        // Create new text nodes
+        if (beforeText) {
+          parentNode.insertBefore(document.createTextNode(beforeText), textNode);
+        }
+
+        span.appendChild(document.createTextNode(highlightedText));
+        parentNode.insertBefore(span, textNode);
+
+        if (afterText) {
+          parentNode.insertBefore(document.createTextNode(afterText), textNode);
+        }
+
+        parentNode.removeChild(textNode);
+
+        // Scroll the highlighted text into view
+        span.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        highlighted = true;
+        break; // Only highlight first occurrence
+      }
+    }
+
+    return highlighted;
+  };
+
+  // Remove highlighting from the editor
+  const removeHighlighting = () => {
+    if (!editorRef.current) return;
+
+    // Find all highlighted spans
+    const highlightedSpans = editorRef.current.querySelectorAll('span.text-highlight, span.editor-highlight');
+
+    highlightedSpans.forEach(span => {
+      // Add fade-out animation before removing
+      span.style.animation = 'highlightFade 0.3s ease-out reverse';
+
+      setTimeout(() => {
+        if (span.parentNode) {
+          // Replace span with its text content
+          const textNode = document.createTextNode(span.textContent);
+          span.parentNode.replaceChild(textNode, span);
+
+          // Normalize the editor to merge adjacent text nodes
+          editorRef.current.normalize();
+        }
+      }, 200);
+    });
+
+    setHighlightedText(null);
+  };
+
+  // Handle hover on suggestions
+  const handleSuggestionHover = (text, isEntering, isParagraph = false) => {
+    if (isEntering) {
+      setHighlightedText(text);
+      highlightTextInEditor(text, isParagraph);
+    } else {
+      removeHighlighting();
+      setHighlightedText(null);
     }
   };
 
@@ -892,13 +1027,19 @@ function HemingwaysDesk() {
                             Click to remove suggested text from your essay:
                           </p>
                           {aiSuggestions.suggestions.map((suggestion, index) => (
-                            <div key={index} className="bg-red-50 border border-red-200 rounded-lg p-3">
+                            <div
+                              key={index}
+                              className="bg-red-50 border border-red-200 rounded-lg p-3 transition-all hover:border-red-400 hover:shadow-md cursor-pointer"
+                              onMouseEnter={() => handleSuggestionHover(suggestion.text, true)}
+                              onMouseLeave={() => handleSuggestionHover(suggestion.text, false)}
+                            >
                               <div className="flex items-start justify-between gap-2 mb-2">
                                 <p className="text-sm text-gray-800 dark:text-gray-100 font-medium flex-1">
                                   "{suggestion.text}"
                                 </p>
                                 <button
                                   onClick={() => {
+                                    removeHighlighting(); // Clear highlighting first
                                     setEssay(essay.replace(suggestion.text, ''));
                                     setUnsavedChanges(true);
                                   }}
@@ -907,7 +1048,14 @@ function HemingwaysDesk() {
                                   Remove
                                 </button>
                               </div>
-                              <p className="text-xs text-red-700">{suggestion.reason}</p>
+                              <p className="text-xs text-red-700">
+                                {suggestion.reason}
+                                {suggestion.wordsSaved && (
+                                  <span className="ml-2 font-semibold">
+                                    (-{suggestion.wordsSaved} {suggestion.wordsSaved === 1 ? 'word' : 'words'})
+                                  </span>
+                                )}
+                              </p>
                             </div>
                           ))}
                         </>
@@ -920,7 +1068,12 @@ function HemingwaysDesk() {
                             Hemingway never used em-dashes. Here's how to fix them:
                           </p>
                           {aiSuggestions.suggestions.map((suggestion, index) => (
-                            <div key={index} className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                            <div
+                              key={index}
+                              className="bg-blue-50 border border-blue-200 rounded-lg p-3 transition-all hover:border-blue-400 hover:shadow-md cursor-pointer"
+                              onMouseEnter={() => handleSuggestionHover(suggestion.original, true)}
+                              onMouseLeave={() => handleSuggestionHover(suggestion.original, false)}
+                            >
                               <div className="mb-2">
                                 <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 font-semibold mb-1">Original:</p>
                                 <p className="text-sm text-gray-800 dark:text-gray-100">{suggestion.original}</p>
@@ -931,6 +1084,7 @@ function HemingwaysDesk() {
                               </div>
                               <button
                                 onClick={() => {
+                                  removeHighlighting(); // Clear highlighting first
                                   setEssay(essay.replace(suggestion.original, suggestion.fixed));
                                   setUnsavedChanges(true);
                                 }}
@@ -951,13 +1105,23 @@ function HemingwaysDesk() {
                             Paragraph structure suggestions:
                           </p>
                           {aiSuggestions.suggestions.map((suggestion, index) => (
-                            <div key={index} className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                            <div
+                              key={index}
+                              className="bg-amber-50 border border-amber-200 rounded-lg p-3 transition-all hover:border-amber-400 hover:shadow-md cursor-pointer"
+                              onMouseEnter={() => handleSuggestionHover(suggestion.paragraph, true, true)}
+                              onMouseLeave={() => handleSuggestionHover(suggestion.paragraph, false, true)}
+                            >
                               <p className="text-sm text-gray-800 dark:text-gray-100 font-medium mb-1">
                                 {suggestion.paragraph}...
                               </p>
                               <p className="text-xs text-amber-700 mb-2">
-                                <span className="font-semibold">{suggestion.action}:</span> {suggestion.reason}
+                                <span className="font-semibold uppercase">{suggestion.action}:</span> {suggestion.reason}
                               </p>
+                              {suggestion.location && (
+                                <p className="text-xs text-amber-600 italic">
+                                  Location: {suggestion.location}
+                                </p>
+                              )}
                             </div>
                           ))}
                         </>
@@ -970,8 +1134,24 @@ function HemingwaysDesk() {
                             Style improvements for Hemingway-esque writing:
                           </p>
                           {aiSuggestions.suggestions.map((suggestion, index) => (
-                            <div key={index} className="bg-purple-50 border border-purple-200 rounded-lg p-3">
-                              <p className="text-xs text-purple-600 font-semibold mb-2">{suggestion.rule}</p>
+                            <div
+                              key={index}
+                              className="bg-purple-50 border border-purple-200 rounded-lg p-3 transition-all hover:border-purple-400 hover:shadow-md cursor-pointer"
+                              onMouseEnter={() => handleSuggestionHover(suggestion.original, true)}
+                              onMouseLeave={() => handleSuggestionHover(suggestion.original, false)}
+                            >
+                              <div className="flex items-start justify-between mb-2">
+                                <p className="text-xs text-purple-600 font-semibold uppercase">{suggestion.rule}</p>
+                                {suggestion.severity && (
+                                  <span className={`text-xs font-bold px-2 py-0.5 rounded ${
+                                    suggestion.severity === 'HIGH' ? 'bg-red-100 text-red-700' :
+                                    suggestion.severity === 'MEDIUM' ? 'bg-amber-100 text-amber-700' :
+                                    'bg-green-100 text-green-700'
+                                  }`}>
+                                    {suggestion.severity}
+                                  </span>
+                                )}
+                              </div>
                               <div className="mb-2">
                                 <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 font-semibold mb-1">Original:</p>
                                 <p className="text-sm text-gray-800 dark:text-gray-100">{suggestion.original}</p>
@@ -982,6 +1162,7 @@ function HemingwaysDesk() {
                               </div>
                               <button
                                 onClick={() => {
+                                  removeHighlighting(); // Clear highlighting first
                                   setEssay(essay.replace(suggestion.original, suggestion.fixed));
                                   setUnsavedChanges(true);
                                 }}
@@ -989,6 +1170,11 @@ function HemingwaysDesk() {
                               >
                                 Apply Suggestion
                               </button>
+                              {suggestion.issue && (
+                                <p className="text-xs text-purple-700 mt-2">
+                                  Issue: {suggestion.issue}
+                                </p>
+                              )}
                             </div>
                           ))}
                         </>

@@ -50,3 +50,86 @@
     transform: scale(1);
   }
 }
+
+/* Custom highlighting animations */
+@keyframes highlightPulse {
+  0% {
+    background-color: rgba(254, 240, 138, 0);
+    box-shadow: 0 0 0 0 rgba(254, 240, 138, 0);
+  }
+  50% {
+    background-color: rgba(254, 240, 138, 1);
+    box-shadow: 0 0 8px 2px rgba(254, 240, 138, 0.4);
+  }
+  100% {
+    background-color: rgba(254, 240, 138, 0.8);
+    box-shadow: 0 0 4px 1px rgba(254, 240, 138, 0.2);
+  }
+}
+
+@keyframes highlightFade {
+  from {
+    background-color: rgba(254, 240, 138, 0);
+  }
+  to {
+    background-color: rgba(254, 240, 138, 0.8);
+  }
+}
+
+/* Highlighting classes */
+.text-highlight {
+  animation: highlightPulse 0.6s ease-out;
+  background-color: rgba(254, 240, 138, 0.8);
+  padding: 2px 4px;
+  border-radius: 2px;
+  transition: all 0.3s ease;
+}
+
+.dark .text-highlight {
+  background-color: rgba(251, 191, 36, 0.3);
+  animation: highlightPulseDark 0.6s ease-out;
+}
+
+@keyframes highlightPulseDark {
+  0% {
+    background-color: rgba(251, 191, 36, 0);
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+  }
+  50% {
+    background-color: rgba(251, 191, 36, 0.5);
+    box-shadow: 0 0 8px 2px rgba(251, 191, 36, 0.3);
+  }
+  100% {
+    background-color: rgba(251, 191, 36, 0.3);
+    box-shadow: 0 0 4px 1px rgba(251, 191, 36, 0.1);
+  }
+}
+
+/* Suggestion card hover effects */
+.suggestion-card {
+  transition: all 0.2s ease;
+  transform: translateY(0);
+}
+
+.suggestion-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* Smooth scrolling for highlighted text */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Editor highlighting spans */
+.editor-highlight {
+  animation: highlightFade 0.4s ease-out;
+  background-color: rgba(254, 240, 138, 0.8);
+  padding: 2px 0;
+  border-radius: 2px;
+  position: relative;
+}
+
+.dark .editor-highlight {
+  background-color: rgba(251, 191, 36, 0.3);
+}
