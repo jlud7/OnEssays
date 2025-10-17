@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, Download, Upload, Dices, BookOpen, LogOut, User } from 'lucide-react';
+import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive } from 'lucide-react';
 import { auth, essays as essaysAPI } from './supabase';
 import AuthComponent from './AuthComponent';
 
@@ -9,15 +9,6 @@ function HemingwaysDesk() {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
 
-  // Curated collection of writing quotes
-  const writerQuotes = [
-    { quote: "The first draft of anything is shit.", author: "Ernest Hemingway" },
-    { quote: "There is nothing to writing. All you do is sit down at a typewriter and bleed.", author: "Ernest Hemingway" },
-    { quote: "Write drunk, edit sober.", author: "Ernest Hemingway" },
-    { quote: "You can't wait for inspiration. You have to go after it with a club.", author: "Jack London" },
-    { quote: "Start writing, no matter what. The water does not flow until the faucet is turned on.", author: "Louis L'Amour" }
-  ];
-
   // Essay Management State
   const [essays, setEssays] = useState({
     drafts: [],
@@ -25,7 +16,6 @@ function HemingwaysDesk() {
   });
   const [currentEssay, setCurrentEssay] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [currentQuote, setCurrentQuote] = useState(0);
 
   // Editing State
   const [essay, setEssay] = useState('');
@@ -34,16 +24,8 @@ function HemingwaysDesk() {
   const [essayTitle, setEssayTitle] = useState('');
   const [essaySubtitle, setEssaySubtitle] = useState('');
   const [targetWordCount, setTargetWordCount] = useState(500);
-  const [suggestions, setSuggestions] = useState(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('cuts');
   const [unsavedChanges, setUnsavedChanges] = useState(false);
-  const [copiedIndex, setCopiedIndex] = useState(null);
-
-  // Modal State
-  const [showSaveModal, setShowSaveModal] = useState(false);
-  const [saveToFolder, setSaveToFolder] = useState('drafts');
+  const [saving, setSaving] = useState(false);
 
   // Initialize authentication and load user data
   useEffect(() => {
@@ -115,6 +97,131 @@ function HemingwaysDesk() {
     }
   }, [essay, essayTitle, essayVolume, essayNumber, essaySubtitle, targetWordCount]);
 
+  // Auto-save every 30 seconds if there are unsaved changes
+  useEffect(() => {
+    if (!unsavedChanges || !essayTitle.trim() || !currentEssay) return;
+
+    const autoSaveInterval = setInterval(() => {
+      handleSaveEssay(currentEssay.folder);
+    }, 30000); // 30 seconds
+
+    return () => clearInterval(autoSaveInterval);
+  }, [unsavedChanges, essayTitle, currentEssay]);
+
+  // Save essay function
+  const handleSaveEssay = async (folder = 'drafts') => {
+    if (!essayTitle.trim()) {
+      alert('Please add a title before saving');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const wordCount = essay.trim() ? essay.trim().split(/\s+/).length : 0;
+      const essayData = {
+        title: essayTitle,
+        subtitle: essaySubtitle || null,
+        volume: essayVolume || null,
+        number: essayNumber || null,
+        content: essay,
+        target_word_count: targetWordCount,
+        word_count: wordCount,
+        folder: folder,
+        user_id: user.id
+      };
+
+      let result;
+      if (currentEssay) {
+        // Update existing essay
+        result = await essaysAPI.update(currentEssay.id, essayData);
+      } else {
+        // Create new essay
+        result = await essaysAPI.create(essayData);
+      }
+
+      if (result.error) {
+        alert('Failed to save essay: ' + result.error.message);
+      } else {
+        setCurrentEssay(result.data[0]);
+        setUnsavedChanges(false);
+        await loadUserEssays();
+      }
+    } catch (error) {
+      console.error('Save error:', error);
+      alert('Failed to save essay');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Load essay into editor
+  const handleLoadEssay = (essayData) => {
+    setCurrentEssay(essayData);
+    setEssay(essayData.content || '');
+    setEssayTitle(essayData.title || '');
+    setEssaySubtitle(essayData.subtitle || '');
+    setEssayVolume(essayData.volume || '');
+    setEssayNumber(essayData.number || '');
+    setTargetWordCount(essayData.target_word_count || 500);
+    setUnsavedChanges(false);
+  };
+
+  // Create new essay
+  const handleNewEssay = () => {
+    if (unsavedChanges) {
+      const confirmed = confirm('You have unsaved changes. Create new essay anyway?');
+      if (!confirmed) return;
+    }
+
+    setCurrentEssay(null);
+    setEssay('');
+    setEssayTitle('');
+    setEssaySubtitle('');
+    setEssayVolume('');
+    setEssayNumber('');
+    setTargetWordCount(500);
+    setUnsavedChanges(false);
+  };
+
+  // Delete essay
+  const handleDeleteEssay = async (essayId) => {
+    const confirmed = confirm('Are you sure you want to delete this essay? This cannot be undone.');
+    if (!confirmed) return;
+
+    try {
+      const { error } = await essaysAPI.delete(essayId);
+      if (error) {
+        alert('Failed to delete essay: ' + error.message);
+      } else {
+        if (currentEssay?.id === essayId) {
+          handleNewEssay();
+        }
+        await loadUserEssays();
+      }
+    } catch (error) {
+      console.error('Delete error:', error);
+      alert('Failed to delete essay');
+    }
+  };
+
+  // Move essay between folders
+  const handleMoveEssay = async (essayId, newFolder) => {
+    try {
+      const { error } = await essaysAPI.update(essayId, { folder: newFolder });
+      if (error) {
+        alert('Failed to move essay: ' + error.message);
+      } else {
+        if (currentEssay?.id === essayId) {
+          setCurrentEssay({ ...currentEssay, folder: newFolder });
+        }
+        await loadUserEssays();
+      }
+    } catch (error) {
+      console.error('Move error:', error);
+      alert('Failed to move essay');
+    }
+  };
+
   // Authentication functions
   const handleSignOut = async () => {
     try {
@@ -147,17 +254,173 @@ function HemingwaysDesk() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex">
+      {/* Sidebar */}
+      <div className={`${sidebarOpen ? 'w-80' : 'w-0'} transition-all duration-300 bg-white/90 backdrop-blur-sm border-r border-gray-200 flex flex-col overflow-hidden`}>
+        {/* Sidebar Header */}
+        <div className="p-4 border-b border-gray-200">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-bold text-gray-800">Your Essays</h2>
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className="text-gray-500 hover:text-gray-700 transition-colors"
+            >
+              <X size={20} />
+            </button>
+          </div>
+          <button
+            onClick={handleNewEssay}
+            className="w-full bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2"
+          >
+            <PlusCircle size={18} />
+            New Essay
+          </button>
+        </div>
+
+        {/* Essay Lists */}
+        <div className="flex-1 overflow-y-auto">
+          {/* Drafts Section */}
+          <div className="p-4 border-b border-gray-200">
+            <div className="flex items-center gap-2 mb-3">
+              <FolderOpen size={18} className="text-amber-600" />
+              <h3 className="font-semibold text-gray-700">Drafts</h3>
+              <span className="text-xs text-gray-500">({essays.drafts.length})</span>
+            </div>
+            <div className="space-y-2">
+              {essays.drafts.length === 0 ? (
+                <p className="text-sm text-gray-400 italic">No drafts yet</p>
+              ) : (
+                essays.drafts.map((essayItem) => (
+                  <div
+                    key={essayItem.id}
+                    className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                      currentEssay?.id === essayItem.id
+                        ? 'bg-indigo-50 border-indigo-300'
+                        : 'bg-white border-gray-200 hover:border-indigo-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
+                        <h4 className="font-medium text-gray-800 truncate text-sm">
+                          {essayItem.title}
+                        </h4>
+                        {essayItem.subtitle && (
+                          <p className="text-xs text-gray-500 truncate">{essayItem.subtitle}</p>
+                        )}
+                        <p className="text-xs text-gray-400 mt-1">
+                          {essayItem.word_count} words
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMoveEssay(essayItem.id, 'completed');
+                          }}
+                          className="p-1 text-gray-400 hover:text-green-600 transition-colors"
+                          title="Move to Completed"
+                        >
+                          <Archive size={14} />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteEssay(essayItem.id);
+                          }}
+                          className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Completed Section */}
+          <div className="p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Folder size={18} className="text-green-600" />
+              <h3 className="font-semibold text-gray-700">Completed</h3>
+              <span className="text-xs text-gray-500">({essays.completed.length})</span>
+            </div>
+            <div className="space-y-2">
+              {essays.completed.length === 0 ? (
+                <p className="text-sm text-gray-400 italic">No completed essays yet</p>
+              ) : (
+                essays.completed.map((essayItem) => (
+                  <div
+                    key={essayItem.id}
+                    className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                      currentEssay?.id === essayItem.id
+                        ? 'bg-indigo-50 border-indigo-300'
+                        : 'bg-white border-gray-200 hover:border-indigo-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
+                        <h4 className="font-medium text-gray-800 truncate text-sm">
+                          {essayItem.title}
+                        </h4>
+                        {essayItem.subtitle && (
+                          <p className="text-xs text-gray-500 truncate">{essayItem.subtitle}</p>
+                        )}
+                        <p className="text-xs text-gray-400 mt-1">
+                          {essayItem.word_count} words
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMoveEssay(essayItem.id, 'drafts');
+                          }}
+                          className="p-1 text-gray-400 hover:text-amber-600 transition-colors"
+                          title="Move to Drafts"
+                        >
+                          <Edit2 size={14} />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteEssay(essayItem.id);
+                          }}
+                          className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col">
         {/* Header */}
         <header className="bg-white/80 backdrop-blur-sm border-b border-gray-200 p-4 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-3">
+            {!sidebarOpen && (
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className="text-gray-600 hover:text-indigo-600 transition-colors"
+              >
+                <Menu size={24} />
+              </button>
+            )}
             <FileText className="text-indigo-600" size={28} />
             <h1 className="text-2xl font-serif font-bold text-gray-800">
               Hemingway's Desk
             </h1>
           </div>
-          
+
           <div className="flex items-center gap-4">
             <div className="text-sm text-gray-600 flex items-center gap-4">
               <span className={`font-medium ${currentWordCount > targetWordCount ? 'text-red-600' : 'text-gray-700'}`}>
@@ -167,6 +430,14 @@ function HemingwaysDesk() {
                 <span className="text-amber-600 font-medium">• Unsaved</span>
               )}
             </div>
+            <button
+              onClick={() => handleSaveEssay(currentEssay?.folder || 'drafts')}
+              disabled={saving}
+              className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-400 transition-all shadow-md hover:shadow-lg flex items-center gap-2"
+            >
+              <Save size={18} />
+              {saving ? 'Saving...' : 'Save'}
+            </button>
             <button
               onClick={handleSignOut}
               className="bg-red-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-600 transition-all shadow-md hover:shadow-lg flex items-center gap-2"
