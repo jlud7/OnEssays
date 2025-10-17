@@ -503,9 +503,18 @@ Respond in JSON format:
       });
 
       if (!response.ok) {
-        const error = await response.text();
-        console.error('Claude API error:', error);
-        return res.status(response.status).json({ error: 'Claude API request failed' });
+        const errorText = await response.text();
+        console.error('Claude API error status:', response.status);
+        console.error('Claude API error details:', errorText);
+        let errorMessage = 'Claude API request failed';
+        try {
+          const errorData = JSON.parse(errorText);
+          errorMessage = errorData.error?.message || errorData.message || errorMessage;
+          console.error('Parsed error:', errorData);
+        } catch (e) {
+          console.error('Could not parse error response');
+        }
+        return res.status(response.status).json({ error: errorMessage });
       }
 
       const data = await response.json();
