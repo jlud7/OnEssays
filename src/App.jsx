@@ -27,6 +27,13 @@ function HemingwaysDesk() {
   const [unsavedChanges, setUnsavedChanges] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // AI Suggestions State
+  const [showAIPanel, setShowAIPanel] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [activeSuggestionType, setActiveSuggestionType] = useState('wordCutting');
+
   // Initialize authentication and load user data
   useEffect(() => {
     let authSubscription;
@@ -219,6 +226,46 @@ function HemingwaysDesk() {
     } catch (error) {
       console.error('Move error:', error);
       alert('Failed to move essay');
+    }
+  };
+
+  // Get AI Suggestions
+  const handleGetAISuggestions = async (suggestionType) => {
+    if (!essay.trim()) {
+      alert('Please write some content first');
+      return;
+    }
+
+    setAiLoading(true);
+    setAiError(null);
+    setActiveSuggestionType(suggestionType);
+    setShowAIPanel(true);
+
+    try {
+      const response = await fetch('/api/ai-suggestions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          essay: essay,
+          suggestionType: suggestionType,
+          targetWordCount: targetWordCount
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to get suggestions');
+      }
+
+      const data = await response.json();
+      setAiSuggestions(data.suggestions);
+    } catch (error) {
+      console.error('AI error:', error);
+      setAiError(error.message);
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -431,6 +478,13 @@ function HemingwaysDesk() {
               )}
             </div>
             <button
+              onClick={() => setShowAIPanel(!showAIPanel)}
+              className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center gap-2"
+            >
+              <Zap size={18} />
+              AI Assistant
+            </button>
+            <button
               onClick={() => handleSaveEssay(currentEssay?.folder || 'drafts')}
               disabled={saving}
               className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-400 transition-all shadow-md hover:shadow-lg flex items-center gap-2"
@@ -492,15 +546,238 @@ function HemingwaysDesk() {
             </div>
           </div>
 
-          {/* Main Editor */}
-          <div className="flex-1 p-6">
-            <textarea
-              value={essay}
-              onChange={(e) => setEssay(e.target.value)}
-              placeholder="Begin writing your essay here. Focus on clear, direct prose in the Hemingway tradition..."
-              className="w-full h-full p-6 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 leading-relaxed text-lg bg-white/80 backdrop-blur-sm shadow-inner"
-              style={{ fontFamily: "'Crimson Text', Georgia, serif" }}
-            />
+          {/* Main Editor & AI Panel Container */}
+          <div className="flex-1 flex">
+            {/* Editor */}
+            <div className="flex-1 p-6">
+              <textarea
+                value={essay}
+                onChange={(e) => setEssay(e.target.value)}
+                placeholder="Begin writing your essay here. Focus on clear, direct prose in the Hemingway tradition..."
+                className="w-full h-full p-6 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 leading-relaxed text-lg bg-white/80 backdrop-blur-sm shadow-inner"
+                style={{ fontFamily: "'Crimson Text', Georgia, serif" }}
+              />
+            </div>
+
+            {/* AI Suggestions Panel */}
+            {showAIPanel && (
+              <div className="w-96 border-l border-gray-200 bg-white/90 backdrop-blur-sm flex flex-col">
+                {/* Panel Header */}
+                <div className="p-4 border-b border-gray-200 bg-indigo-50">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-bold text-gray-800 flex items-center gap-2">
+                      <Zap className="text-indigo-600" size={20} />
+                      AI Suggestions
+                    </h3>
+                    <button
+                      onClick={() => setShowAIPanel(false)}
+                      className="text-gray-500 hover:text-gray-700"
+                    >
+                      <X size={20} />
+                    </button>
+                  </div>
+
+                  {/* Suggestion Type Tabs */}
+                  <div className="flex gap-2 flex-wrap">
+                    <button
+                      onClick={() => handleGetAISuggestions('wordCutting')}
+                      disabled={aiLoading}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        activeSuggestionType === 'wordCutting'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-white text-gray-700 hover:bg-indigo-100'
+                      }`}
+                    >
+                      Cut Words
+                    </button>
+                    <button
+                      onClick={() => handleGetAISuggestions('emDashes')}
+                      disabled={aiLoading}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        activeSuggestionType === 'emDashes'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-white text-gray-700 hover:bg-indigo-100'
+                      }`}
+                    >
+                      Em-Dashes
+                    </button>
+                    <button
+                      onClick={() => handleGetAISuggestions('paragraphs')}
+                      disabled={aiLoading}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        activeSuggestionType === 'paragraphs'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-white text-gray-700 hover:bg-indigo-100'
+                      }`}
+                    >
+                      Paragraphs
+                    </button>
+                    <button
+                      onClick={() => handleGetAISuggestions('styleGuide')}
+                      disabled={aiLoading}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        activeSuggestionType === 'styleGuide'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-white text-gray-700 hover:bg-indigo-100'
+                      }`}
+                    >
+                      Style
+                    </button>
+                  </div>
+                </div>
+
+                {/* Suggestions Content */}
+                <div className="flex-1 overflow-y-auto p-4">
+                  {aiLoading && (
+                    <div className="flex flex-col items-center justify-center py-12">
+                      <div className="animate-spin rounded-full h-12 w-12 border-4 border-indigo-200 border-t-indigo-600 mb-4"></div>
+                      <p className="text-gray-600 text-sm">Analyzing your essay...</p>
+                    </div>
+                  )}
+
+                  {aiError && (
+                    <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="text-red-500 flex-shrink-0 mt-0.5" size={18} />
+                        <div>
+                          <p className="text-red-800 font-semibold text-sm">Error</p>
+                          <p className="text-red-700 text-sm">{aiError}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!aiLoading && !aiError && aiSuggestions && (
+                    <div className="space-y-3">
+                      {/* Word Cutting Suggestions */}
+                      {activeSuggestionType === 'wordCutting' && aiSuggestions.suggestions && (
+                        <>
+                          <p className="text-sm text-gray-600 mb-4">
+                            Click to remove suggested text from your essay:
+                          </p>
+                          {aiSuggestions.suggestions.map((suggestion, index) => (
+                            <div key={index} className="bg-red-50 border border-red-200 rounded-lg p-3">
+                              <div className="flex items-start justify-between gap-2 mb-2">
+                                <p className="text-sm text-gray-800 font-medium flex-1">
+                                  "{suggestion.text}"
+                                </p>
+                                <button
+                                  onClick={() => {
+                                    setEssay(essay.replace(suggestion.text, ''));
+                                    setUnsavedChanges(true);
+                                  }}
+                                  className="px-2 py-1 bg-red-600 text-white rounded text-xs font-semibold hover:bg-red-700"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                              <p className="text-xs text-red-700">{suggestion.reason}</p>
+                            </div>
+                          ))}
+                        </>
+                      )}
+
+                      {/* Em-Dash Suggestions */}
+                      {activeSuggestionType === 'emDashes' && aiSuggestions.suggestions && (
+                        <>
+                          <p className="text-sm text-gray-600 mb-4">
+                            Hemingway never used em-dashes. Here's how to fix them:
+                          </p>
+                          {aiSuggestions.suggestions.map((suggestion, index) => (
+                            <div key={index} className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                              <div className="mb-2">
+                                <p className="text-xs text-gray-500 font-semibold mb-1">Original:</p>
+                                <p className="text-sm text-gray-800">{suggestion.original}</p>
+                              </div>
+                              <div className="mb-2">
+                                <p className="text-xs text-gray-500 font-semibold mb-1">Fixed:</p>
+                                <p className="text-sm text-green-800 font-medium">{suggestion.fixed}</p>
+                              </div>
+                              <button
+                                onClick={() => {
+                                  setEssay(essay.replace(suggestion.original, suggestion.fixed));
+                                  setUnsavedChanges(true);
+                                }}
+                                className="w-full px-3 py-1 bg-blue-600 text-white rounded text-xs font-semibold hover:bg-blue-700"
+                              >
+                                Apply Fix
+                              </button>
+                              <p className="text-xs text-blue-700 mt-2">{suggestion.method}</p>
+                            </div>
+                          ))}
+                        </>
+                      )}
+
+                      {/* Paragraph Suggestions */}
+                      {activeSuggestionType === 'paragraphs' && aiSuggestions.suggestions && (
+                        <>
+                          <p className="text-sm text-gray-600 mb-4">
+                            Paragraph structure suggestions:
+                          </p>
+                          {aiSuggestions.suggestions.map((suggestion, index) => (
+                            <div key={index} className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                              <p className="text-sm text-gray-800 font-medium mb-1">
+                                {suggestion.paragraph}...
+                              </p>
+                              <p className="text-xs text-amber-700 mb-2">
+                                <span className="font-semibold">{suggestion.action}:</span> {suggestion.reason}
+                              </p>
+                            </div>
+                          ))}
+                        </>
+                      )}
+
+                      {/* Style Guide Suggestions */}
+                      {activeSuggestionType === 'styleGuide' && aiSuggestions.suggestions && (
+                        <>
+                          <p className="text-sm text-gray-600 mb-4">
+                            Style improvements for Hemingway-esque writing:
+                          </p>
+                          {aiSuggestions.suggestions.map((suggestion, index) => (
+                            <div key={index} className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+                              <p className="text-xs text-purple-600 font-semibold mb-2">{suggestion.rule}</p>
+                              <div className="mb-2">
+                                <p className="text-xs text-gray-500 font-semibold mb-1">Original:</p>
+                                <p className="text-sm text-gray-800">{suggestion.original}</p>
+                              </div>
+                              <div className="mb-2">
+                                <p className="text-xs text-gray-500 font-semibold mb-1">Better:</p>
+                                <p className="text-sm text-green-800 font-medium">{suggestion.fixed}</p>
+                              </div>
+                              <button
+                                onClick={() => {
+                                  setEssay(essay.replace(suggestion.original, suggestion.fixed));
+                                  setUnsavedChanges(true);
+                                }}
+                                className="w-full px-3 py-1 bg-purple-600 text-white rounded text-xs font-semibold hover:bg-purple-700"
+                              >
+                                Apply Suggestion
+                              </button>
+                            </div>
+                          ))}
+                        </>
+                      )}
+
+                      {/* Raw content fallback */}
+                      {aiSuggestions.raw && (
+                        <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                          <pre className="text-xs text-gray-700 whitespace-pre-wrap">{aiSuggestions.raw}</pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!aiLoading && !aiError && !aiSuggestions && (
+                    <div className="text-center py-12">
+                      <Zap className="mx-auto text-gray-300 mb-4" size={48} />
+                      <p className="text-gray-500 text-sm">
+                        Click a button above to get AI suggestions
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* User Info */}
