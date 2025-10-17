@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive } from 'lucide-react';
 import { auth, essays as essaysAPI } from './supabase';
 import AuthComponent from './AuthComponent';
+import DarkModeToggle from './DarkModeToggle';
 
 function HemingwaysDesk() {
   // Authentication State
@@ -291,7 +292,7 @@ function HemingwaysDesk() {
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-16 w-16 border-4 border-indigo-200 border-t-indigo-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading...</p>
+          <p className="text-gray-600 dark:text-gray-400 dark:text-gray-500">Loading...</p>
         </div>
       </div>
     ) : (
@@ -300,16 +301,16 @@ function HemingwaysDesk() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950 flex transition-colors">
       {/* Sidebar */}
-      <div className={`${sidebarOpen ? 'w-80' : 'w-0'} transition-all duration-300 bg-white/90 backdrop-blur-sm border-r border-gray-200 flex flex-col overflow-hidden`}>
+      <div className={`${sidebarOpen ? 'w-80' : 'w-0'} transition-all duration-300 bg-white/90 dark:bg-gray-800/90 dark:bg-gray-800/90 backdrop-blur-sm border-r border-gray-200 dark:border-gray-700 dark:border-gray-700 flex flex-col overflow-hidden`}>
         {/* Sidebar Header */}
-        <div className="p-4 border-b border-gray-200">
+        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-gray-800">Your Essays</h2>
+            <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100">Your Essays</h2>
             <button
               onClick={() => setSidebarOpen(false)}
-              className="text-gray-500 hover:text-gray-700 transition-colors"
+              className="text-gray-500 dark:text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:text-gray-300 transition-colors"
             >
               <X size={20} />
             </button>
@@ -326,15 +327,15 @@ function HemingwaysDesk() {
         {/* Essay Lists */}
         <div className="flex-1 overflow-y-auto">
           {/* Drafts Section */}
-          <div className="p-4 border-b border-gray-200">
+          <div className="p-4 border-b border-gray-200 dark:border-gray-700">
             <div className="flex items-center gap-2 mb-3">
               <FolderOpen size={18} className="text-amber-600" />
-              <h3 className="font-semibold text-gray-700">Drafts</h3>
-              <span className="text-xs text-gray-500">({essays.drafts.length})</span>
+              <h3 className="font-semibold text-gray-700 dark:text-gray-300">Drafts</h3>
+              <span className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">({essays.drafts.length})</span>
             </div>
             <div className="space-y-2">
               {essays.drafts.length === 0 ? (
-                <p className="text-sm text-gray-400 italic">No drafts yet</p>
+                <p className="text-sm text-gray-400 dark:text-gray-500 italic">No drafts yet</p>
               ) : (
                 essays.drafts.map((essayItem) => (
                   <div
@@ -342,18 +343,18 @@ function HemingwaysDesk() {
                     className={`p-3 rounded-lg border cursor-pointer transition-all ${
                       currentEssay?.id === essayItem.id
                         ? 'bg-indigo-50 border-indigo-300'
-                        : 'bg-white border-gray-200 hover:border-indigo-200'
+                        : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
-                        <h4 className="font-medium text-gray-800 truncate text-sm">
+                        <h4 className="font-medium text-gray-800 dark:text-gray-100 truncate text-sm">
                           {essayItem.title}
                         </h4>
                         {essayItem.subtitle && (
-                          <p className="text-xs text-gray-500 truncate">{essayItem.subtitle}</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 truncate">{essayItem.subtitle}</p>
                         )}
-                        <p className="text-xs text-gray-400 mt-1">
+                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
                           {essayItem.word_count} words
                         </p>
                       </div>
@@ -363,7 +364,7 @@ function HemingwaysDesk() {
                             e.stopPropagation();
                             handleMoveEssay(essayItem.id, 'completed');
                           }}
-                          className="p-1 text-gray-400 hover:text-green-600 transition-colors"
+                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-green-600 transition-colors"
                           title="Move to Completed"
                         >
                           <Archive size={14} />
@@ -373,7 +374,7 @@ function HemingwaysDesk() {
                             e.stopPropagation();
                             handleDeleteEssay(essayItem.id);
                           }}
-                          className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
                           title="Delete"
                         >
                           <Trash2 size={14} />
@@ -390,12 +391,12 @@ function HemingwaysDesk() {
           <div className="p-4">
             <div className="flex items-center gap-2 mb-3">
               <Folder size={18} className="text-green-600" />
-              <h3 className="font-semibold text-gray-700">Completed</h3>
-              <span className="text-xs text-gray-500">({essays.completed.length})</span>
+              <h3 className="font-semibold text-gray-700 dark:text-gray-300">Completed</h3>
+              <span className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">({essays.completed.length})</span>
             </div>
             <div className="space-y-2">
               {essays.completed.length === 0 ? (
-                <p className="text-sm text-gray-400 italic">No completed essays yet</p>
+                <p className="text-sm text-gray-400 dark:text-gray-500 italic">No completed essays yet</p>
               ) : (
                 essays.completed.map((essayItem) => (
                   <div
@@ -403,18 +404,18 @@ function HemingwaysDesk() {
                     className={`p-3 rounded-lg border cursor-pointer transition-all ${
                       currentEssay?.id === essayItem.id
                         ? 'bg-indigo-50 border-indigo-300'
-                        : 'bg-white border-gray-200 hover:border-indigo-200'
+                        : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-indigo-200'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0" onClick={() => handleLoadEssay(essayItem)}>
-                        <h4 className="font-medium text-gray-800 truncate text-sm">
+                        <h4 className="font-medium text-gray-800 dark:text-gray-100 truncate text-sm">
                           {essayItem.title}
                         </h4>
                         {essayItem.subtitle && (
-                          <p className="text-xs text-gray-500 truncate">{essayItem.subtitle}</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 truncate">{essayItem.subtitle}</p>
                         )}
-                        <p className="text-xs text-gray-400 mt-1">
+                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
                           {essayItem.word_count} words
                         </p>
                       </div>
@@ -424,7 +425,7 @@ function HemingwaysDesk() {
                             e.stopPropagation();
                             handleMoveEssay(essayItem.id, 'drafts');
                           }}
-                          className="p-1 text-gray-400 hover:text-amber-600 transition-colors"
+                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-amber-600 transition-colors"
                           title="Move to Drafts"
                         >
                           <Edit2 size={14} />
@@ -434,7 +435,7 @@ function HemingwaysDesk() {
                             e.stopPropagation();
                             handleDeleteEssay(essayItem.id);
                           }}
-                          className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
                           title="Delete"
                         >
                           <Trash2 size={14} />
@@ -452,25 +453,25 @@ function HemingwaysDesk() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col">
         {/* Header */}
-        <header className="bg-white/80 backdrop-blur-sm border-b border-gray-200 p-4 flex items-center justify-between shadow-sm">
+        <header className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-4 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-3">
             {!sidebarOpen && (
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="text-gray-600 hover:text-indigo-600 transition-colors"
+                className="text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:text-indigo-600 transition-colors"
               >
                 <Menu size={24} />
               </button>
             )}
             <FileText className="text-indigo-600" size={28} />
-            <h1 className="text-2xl font-serif font-bold text-gray-800">
+            <h1 className="text-2xl font-serif font-bold text-gray-800 dark:text-gray-100">
               Hemingway's Desk
             </h1>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="text-sm text-gray-600 flex items-center gap-4">
-              <span className={`font-medium ${currentWordCount > targetWordCount ? 'text-red-600' : 'text-gray-700'}`}>
+            <div className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 flex items-center gap-4">
+              <span className={`font-medium ${currentWordCount > targetWordCount ? 'text-red-600' : 'text-gray-700 dark:text-gray-300'}`}>
                 {currentWordCount} / {targetWordCount} words
               </span>
               {unsavedChanges && (
@@ -505,7 +506,7 @@ function HemingwaysDesk() {
         {/* Content Area */}
         <div className="flex-1 flex flex-col">
           {/* Essay Metadata */}
-          <div className="bg-white/60 backdrop-blur-sm border-b border-gray-200 p-4">
+          <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-4">
             <div className="grid grid-cols-12 gap-3">
               <div className="col-span-2">
                 <input
@@ -513,7 +514,7 @@ function HemingwaysDesk() {
                   placeholder="Volume"
                   value={essayVolume}
                   onChange={(e) => setEssayVolume(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                 />
               </div>
               <div className="col-span-2">
@@ -522,7 +523,7 @@ function HemingwaysDesk() {
                   placeholder="Number"
                   value={essayNumber}
                   onChange={(e) => setEssayNumber(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                 />
               </div>
               <div className="col-span-4">
@@ -531,7 +532,7 @@ function HemingwaysDesk() {
                   placeholder="Essay Title"
                   value={essayTitle}
                   onChange={(e) => setEssayTitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium"
                 />
               </div>
               <div className="col-span-4">
@@ -540,7 +541,7 @@ function HemingwaysDesk() {
                   placeholder="Subtitle (optional)"
                   value={essaySubtitle}
                   onChange={(e) => setEssaySubtitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                 />
               </div>
             </div>
@@ -554,24 +555,24 @@ function HemingwaysDesk() {
                 value={essay}
                 onChange={(e) => setEssay(e.target.value)}
                 placeholder="Begin writing your essay here. Focus on clear, direct prose in the Hemingway tradition..."
-                className="w-full h-full p-6 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 leading-relaxed text-lg bg-white/80 backdrop-blur-sm shadow-inner"
+                className="w-full h-full p-6 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner"
                 style={{ fontFamily: "'Crimson Text', Georgia, serif" }}
               />
             </div>
 
             {/* AI Suggestions Panel */}
             {showAIPanel && (
-              <div className="w-96 border-l border-gray-200 bg-white/90 backdrop-blur-sm flex flex-col">
+              <div className="w-96 border-l border-gray-200 dark:border-gray-700 bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm flex flex-col">
                 {/* Panel Header */}
-                <div className="p-4 border-b border-gray-200 bg-indigo-50">
+                <div className="p-4 border-b border-gray-200 dark:border-gray-700 bg-indigo-50 dark:bg-indigo-900/30">
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-bold text-gray-800 flex items-center gap-2">
+                    <h3 className="font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
                       <Zap className="text-indigo-600" size={20} />
                       AI Suggestions
                     </h3>
                     <button
                       onClick={() => setShowAIPanel(false)}
-                      className="text-gray-500 hover:text-gray-700"
+                      className="text-gray-500 dark:text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:text-gray-300"
                     >
                       <X size={20} />
                     </button>
@@ -585,7 +586,7 @@ function HemingwaysDesk() {
                       className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                         activeSuggestionType === 'wordCutting'
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-white text-gray-700 hover:bg-indigo-100'
+                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-indigo-100'
                       }`}
                     >
                       Cut Words
@@ -596,7 +597,7 @@ function HemingwaysDesk() {
                       className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                         activeSuggestionType === 'emDashes'
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-white text-gray-700 hover:bg-indigo-100'
+                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-indigo-100'
                       }`}
                     >
                       Em-Dashes
@@ -607,7 +608,7 @@ function HemingwaysDesk() {
                       className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                         activeSuggestionType === 'paragraphs'
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-white text-gray-700 hover:bg-indigo-100'
+                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-indigo-100'
                       }`}
                     >
                       Paragraphs
@@ -618,7 +619,7 @@ function HemingwaysDesk() {
                       className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                         activeSuggestionType === 'styleGuide'
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-white text-gray-700 hover:bg-indigo-100'
+                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-indigo-100'
                       }`}
                     >
                       Style
@@ -631,7 +632,7 @@ function HemingwaysDesk() {
                   {aiLoading && (
                     <div className="flex flex-col items-center justify-center py-12">
                       <div className="animate-spin rounded-full h-12 w-12 border-4 border-indigo-200 border-t-indigo-600 mb-4"></div>
-                      <p className="text-gray-600 text-sm">Analyzing your essay...</p>
+                      <p className="text-gray-600 dark:text-gray-400 dark:text-gray-500 text-sm">Analyzing your essay...</p>
                     </div>
                   )}
 
@@ -652,13 +653,13 @@ function HemingwaysDesk() {
                       {/* Word Cutting Suggestions */}
                       {activeSuggestionType === 'wordCutting' && aiSuggestions.suggestions && (
                         <>
-                          <p className="text-sm text-gray-600 mb-4">
+                          <p className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 mb-4">
                             Click to remove suggested text from your essay:
                           </p>
                           {aiSuggestions.suggestions.map((suggestion, index) => (
                             <div key={index} className="bg-red-50 border border-red-200 rounded-lg p-3">
                               <div className="flex items-start justify-between gap-2 mb-2">
-                                <p className="text-sm text-gray-800 font-medium flex-1">
+                                <p className="text-sm text-gray-800 dark:text-gray-100 font-medium flex-1">
                                   "{suggestion.text}"
                                 </p>
                                 <button
@@ -680,17 +681,17 @@ function HemingwaysDesk() {
                       {/* Em-Dash Suggestions */}
                       {activeSuggestionType === 'emDashes' && aiSuggestions.suggestions && (
                         <>
-                          <p className="text-sm text-gray-600 mb-4">
+                          <p className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 mb-4">
                             Hemingway never used em-dashes. Here's how to fix them:
                           </p>
                           {aiSuggestions.suggestions.map((suggestion, index) => (
                             <div key={index} className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                               <div className="mb-2">
-                                <p className="text-xs text-gray-500 font-semibold mb-1">Original:</p>
-                                <p className="text-sm text-gray-800">{suggestion.original}</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 font-semibold mb-1">Original:</p>
+                                <p className="text-sm text-gray-800 dark:text-gray-100">{suggestion.original}</p>
                               </div>
                               <div className="mb-2">
-                                <p className="text-xs text-gray-500 font-semibold mb-1">Fixed:</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 font-semibold mb-1">Fixed:</p>
                                 <p className="text-sm text-green-800 font-medium">{suggestion.fixed}</p>
                               </div>
                               <button
@@ -711,12 +712,12 @@ function HemingwaysDesk() {
                       {/* Paragraph Suggestions */}
                       {activeSuggestionType === 'paragraphs' && aiSuggestions.suggestions && (
                         <>
-                          <p className="text-sm text-gray-600 mb-4">
+                          <p className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 mb-4">
                             Paragraph structure suggestions:
                           </p>
                           {aiSuggestions.suggestions.map((suggestion, index) => (
                             <div key={index} className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                              <p className="text-sm text-gray-800 font-medium mb-1">
+                              <p className="text-sm text-gray-800 dark:text-gray-100 font-medium mb-1">
                                 {suggestion.paragraph}...
                               </p>
                               <p className="text-xs text-amber-700 mb-2">
@@ -730,18 +731,18 @@ function HemingwaysDesk() {
                       {/* Style Guide Suggestions */}
                       {activeSuggestionType === 'styleGuide' && aiSuggestions.suggestions && (
                         <>
-                          <p className="text-sm text-gray-600 mb-4">
+                          <p className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 mb-4">
                             Style improvements for Hemingway-esque writing:
                           </p>
                           {aiSuggestions.suggestions.map((suggestion, index) => (
                             <div key={index} className="bg-purple-50 border border-purple-200 rounded-lg p-3">
                               <p className="text-xs text-purple-600 font-semibold mb-2">{suggestion.rule}</p>
                               <div className="mb-2">
-                                <p className="text-xs text-gray-500 font-semibold mb-1">Original:</p>
-                                <p className="text-sm text-gray-800">{suggestion.original}</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 font-semibold mb-1">Original:</p>
+                                <p className="text-sm text-gray-800 dark:text-gray-100">{suggestion.original}</p>
                               </div>
                               <div className="mb-2">
-                                <p className="text-xs text-gray-500 font-semibold mb-1">Better:</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 font-semibold mb-1">Better:</p>
                                 <p className="text-sm text-green-800 font-medium">{suggestion.fixed}</p>
                               </div>
                               <button
@@ -760,8 +761,8 @@ function HemingwaysDesk() {
 
                       {/* Raw content fallback */}
                       {aiSuggestions.raw && (
-                        <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                          <pre className="text-xs text-gray-700 whitespace-pre-wrap">{aiSuggestions.raw}</pre>
+                        <div className="bg-gray-50 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
+                          <pre className="text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{aiSuggestions.raw}</pre>
                         </div>
                       )}
                     </div>
@@ -770,7 +771,7 @@ function HemingwaysDesk() {
                   {!aiLoading && !aiError && !aiSuggestions && (
                     <div className="text-center py-12">
                       <Zap className="mx-auto text-gray-300 mb-4" size={48} />
-                      <p className="text-gray-500 text-sm">
+                      <p className="text-gray-500 dark:text-gray-400 dark:text-gray-500 text-sm">
                         Click a button above to get AI suggestions
                       </p>
                     </div>
@@ -781,21 +782,24 @@ function HemingwaysDesk() {
           </div>
 
           {/* User Info */}
-          <div className="bg-white/60 backdrop-blur-sm border-t border-gray-200 p-4">
+          <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-t border-gray-200 dark:border-gray-700 p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <User size={18} className="text-indigo-600" />
-                <span className="text-sm text-gray-600">
+                <span className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500">
                   Signed in as: <span className="font-medium">{user.email}</span>
                 </span>
               </div>
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">
                 Multi-user essay platform powered by Supabase
               </p>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Dark Mode Toggle */}
+      <DarkModeToggle />
     </div>
   );
 }
