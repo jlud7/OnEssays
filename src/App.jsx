@@ -45,6 +45,10 @@ function HemingwaysDesk() {
   const [appliedSuggestions, setAppliedSuggestions] = useState(new Set());
   const [loadingProgress, setLoadingProgress] = useState(0);
 
+  // New state for comprehensive suggestions and filtering
+  const [comprehensiveSuggestions, setComprehensiveSuggestions] = useState(null);
+  const [suggestionFilter, setSuggestionFilter] = useState('all'); // 'all', 'cut', 'em-dash', 'paragraph', 'style'
+
   // Highlighting State
   const [highlightedText, setHighlightedText] = useState(null);
   const [originalEditorHTML, setOriginalEditorHTML] = useState('');
@@ -116,10 +120,13 @@ function HemingwaysDesk() {
     }
   };
 
-  // Track unsaved changes
+  // Track unsaved changes and clear cached suggestions
   useEffect(() => {
     if (essay.trim() || essayTitle.trim() || essayVolume.trim() || essayNumber.trim() || essaySubtitle.trim()) {
       setUnsavedChanges(true);
+      // Clear cached comprehensive suggestions when essay changes
+      // This ensures suggestions stay fresh and relevant
+      setComprehensiveSuggestions(null);
     }
   }, [essay, essayTitle, essayVolume, essayNumber, essaySubtitle, targetWordCount]);
 
@@ -273,12 +280,49 @@ function HemingwaysDesk() {
       return;
     }
 
+    // For sub-buttons, if we already have comprehensive suggestions, just filter them
+    if (suggestionType !== 'smartEdit' && comprehensiveSuggestions && comprehensiveSuggestions.suggestions) {
+      setActiveSuggestionType(suggestionType);
+      setShowAIPanel(true); // Ensure panel stays open
+      setSuggestionFilter(suggestionType === 'wordCutting' ? 'cut' :
+                         suggestionType === 'emDashes' ? 'em-dash' :
+                         suggestionType === 'paragraphs' ? 'paragraph' :
+                         suggestionType === 'styleGuide' ? 'style' : 'all');
+
+      // Filter the comprehensive suggestions based on type
+      const targetType = suggestionType === 'wordCutting' ? 'cut' :
+                        suggestionType === 'emDashes' ? 'em-dash' :
+                        suggestionType === 'paragraphs' ? 'paragraph' :
+                        suggestionType === 'styleGuide' ? 'style' : 'all';
+
+      const filtered = comprehensiveSuggestions.suggestions.filter(s => {
+        if (suggestionType === 'wordCutting') return s.type === 'cut';
+        if (suggestionType === 'emDashes') return s.type === 'em-dash';
+        if (suggestionType === 'paragraphs') return s.type === 'paragraph';
+        if (suggestionType === 'styleGuide') return s.type === 'style';
+        return true;
+      });
+
+      console.log('Filtering suggestions:', {
+        suggestionType,
+        targetType,
+        totalSuggestions: comprehensiveSuggestions.suggestions.length,
+        filteredCount: filtered.length,
+        sampleTypes: comprehensiveSuggestions.suggestions.slice(0, 5).map(s => s.type)
+      });
+
+      setAiSuggestions({ suggestions: filtered, statistics: comprehensiveSuggestions.statistics });
+      return;
+    }
+
+    // For Smart Edit or when we don't have cached suggestions, make API call
     setAiLoading(true);
     setAiError(null);
     setActiveSuggestionType(suggestionType);
     setShowAIPanel(true);
     setAppliedSuggestions(new Set());
     setLoadingProgress(0);
+    setSuggestionFilter('all');
 
     // Simulate progress for better UX
     const progressInterval = setInterval(() => {
@@ -289,6 +333,9 @@ function HemingwaysDesk() {
     }, 200);
 
     try {
+      // Always call smartEdit for comprehensive analysis
+      const apiSuggestionType = suggestionType === 'smartEdit' ? 'smartEdit' : suggestionType;
+
       const response = await fetch('/api/ai-suggestions', {
         method: 'POST',
         headers: {
@@ -296,22 +343,51 @@ function HemingwaysDesk() {
         },
         body: JSON.stringify({
           essay: essay,
-          suggestionType: suggestionType,
+          suggestionType: apiSuggestionType,
           targetWordCount: targetWordCount
         })
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to get suggestions');
+        let errorMessage = 'Failed to get suggestions';
+        try {
+          const error = await response.json();
+          errorMessage = error.error || errorMessage;
+        } catch (e) {
+          // If response isn't JSON, try to get text
+          errorMessage = await response.text() || `HTTP ${response.status} error`;
+        }
+        console.error('API Error:', errorMessage, 'Status:', response.status);
+        throw new Error(errorMessage);
       }
 
-      const data = await response.json();
+      let data;
+      try {
+        const responseText = await response.text();
+        console.log('Raw API Response:', responseText.substring(0, 500)); // Log first 500 chars
+        data = JSON.parse(responseText);
+        console.log('Parsed data structure:', {
+          hasSuggestions: !!data.suggestions,
+          suggestionsIsArray: Array.isArray(data.suggestions),
+          hasRaw: !!data.raw,
+          dataKeys: Object.keys(data)
+        });
+      } catch (parseError) {
+        console.error('Failed to parse API response:', parseError);
+        throw new Error('Invalid response format from API');
+      }
+
       setLoadingProgress(100);
 
       // Add slight delay for smooth transition
       setTimeout(() => {
-        setAiSuggestions(data.suggestions);
+        // Store comprehensive suggestions if this is a smartEdit call
+        if (suggestionType === 'smartEdit') {
+          setComprehensiveSuggestions(data);
+        }
+
+        console.log('Setting aiSuggestions to:', data);
+        setAiSuggestions(data);
         setAiLoading(false);
         setLoadingProgress(0);
       }, 300);
@@ -326,19 +402,62 @@ function HemingwaysDesk() {
   };
 
   // Apply a suggestion with animation
-  const applySuggestion = (original, fixed, suggestionId) => {
+  const applySuggestion = (original, fixed, suggestionId, action = null) => {
     removeHighlighting();
 
-    // Apply the change
-    if (fixed === null || fixed === '') {
-      // For deletions
-      setEssay(essay.replace(original, ''));
+    let updatedEssay = essay;
+
+    // Handle paragraph suggestions with specific actions
+    if (action) {
+      const paragraphStart = original.replace('...', '').trim();
+
+      switch (action) {
+        case 'split':
+          // Split paragraph at indicated location
+          // For now, we'll add a double line break in the middle of the paragraph
+          const splitIndex = Math.floor(paragraphStart.length / 2);
+          const beforeSplit = paragraphStart.substring(0, splitIndex);
+          const afterSplit = paragraphStart.substring(splitIndex);
+          updatedEssay = essay.replace(paragraphStart, beforeSplit + '\n\n' + afterSplit);
+          break;
+
+        case 'combine':
+          // Find and combine with next paragraph
+          const paragraphPattern = new RegExp(paragraphStart.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\n\\n\\s*', 'g');
+          updatedEssay = essay.replace(paragraphPattern, paragraphStart + ' ');
+          break;
+
+        case 'isolate':
+          // Add extra line breaks around the paragraph for emphasis
+          updatedEssay = essay.replace(paragraphStart, '\n\n' + paragraphStart + '\n\n');
+          break;
+
+        case 'expand':
+          // For now, just mark as applied without changes (user needs to manually expand)
+          break;
+
+        default:
+          break;
+      }
     } else {
-      // For replacements
-      setEssay(essay.replace(original, fixed));
+      // Regular replacements and deletions
+      if (fixed === null || fixed === '') {
+        // For deletions
+        updatedEssay = essay.replace(original, '');
+      } else {
+        // For replacements
+        updatedEssay = essay.replace(original, fixed);
+      }
     }
 
+    // Update state
+    setEssay(updatedEssay);
     setUnsavedChanges(true);
+
+    // Directly update the editor content to ensure it reflects the changes
+    if (editorRef.current) {
+      editorRef.current.innerHTML = updatedEssay;
+    }
 
     // Track applied suggestions for visual feedback
     setAppliedSuggestions(prev => new Set([...prev, suggestionId]));
@@ -349,21 +468,35 @@ function HemingwaysDesk() {
     if (!aiSuggestions?.suggestions) return;
 
     let updatedEssay = essay;
+    const newAppliedSuggestions = new Set(appliedSuggestions);
 
     aiSuggestions.suggestions.forEach((suggestion, index) => {
       const suggestionId = `${activeSuggestionType}-${index}`;
       if (!appliedSuggestions.has(suggestionId)) {
+        // Skip paragraph suggestions in batch apply (they need manual review)
+        if (suggestion.type === 'paragraph' || suggestion.action) {
+          // Don't apply paragraph suggestions in batch
+          return;
+        }
+
         if (suggestion.fixed === null || suggestion.fixed === '') {
           updatedEssay = updatedEssay.replace(suggestion.original || suggestion.text, '');
         } else if (suggestion.fixed) {
           updatedEssay = updatedEssay.replace(suggestion.original || suggestion.text, suggestion.fixed);
         }
-        setAppliedSuggestions(prev => new Set([...prev, suggestionId]));
+        newAppliedSuggestions.add(suggestionId);
       }
     });
 
     setEssay(updatedEssay);
     setUnsavedChanges(true);
+    setAppliedSuggestions(newAppliedSuggestions);
+
+    // Directly update the editor content to ensure it reflects the changes
+    if (editorRef.current) {
+      editorRef.current.innerHTML = updatedEssay;
+    }
+
     removeHighlighting();
   };
 
@@ -1126,51 +1259,58 @@ function HemingwaysDesk() {
                   </div>
 
                   {/* Individual Analysis Options */}
-                  <div className="flex gap-2 flex-wrap">
-                    <button
-                      onClick={() => handleGetAISuggestions('wordCutting')}
-                      disabled={aiLoading}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                        activeSuggestionType === 'wordCutting'
-                          ? 'bg-red-600 text-white shadow-md'
-                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/20 border border-gray-200 dark:border-gray-700'
-                      }`}
-                    >
-                      Words Only
-                    </button>
-                    <button
-                      onClick={() => handleGetAISuggestions('emDashes')}
-                      disabled={aiLoading}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                        activeSuggestionType === 'emDashes'
-                          ? 'bg-blue-600 text-white shadow-md'
-                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-gray-200 dark:border-gray-700'
-                      }`}
-                    >
-                      Punctuation
-                    </button>
-                    <button
-                      onClick={() => handleGetAISuggestions('paragraphs')}
-                      disabled={aiLoading}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                        activeSuggestionType === 'paragraphs'
-                          ? 'bg-amber-600 text-white shadow-md'
-                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-amber-50 dark:hover:bg-amber-900/20 border border-gray-200 dark:border-gray-700'
-                      }`}
-                    >
-                      Structure
-                    </button>
-                    <button
-                      onClick={() => handleGetAISuggestions('styleGuide')}
-                      disabled={aiLoading}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                        activeSuggestionType === 'styleGuide'
-                          ? 'bg-purple-600 text-white shadow-md'
-                          : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-purple-900/20 border border-gray-200 dark:border-gray-700'
-                      }`}
-                    >
-                      Style Guide
-                    </button>
+                  <div className="space-y-2">
+                    <div className="flex gap-2 flex-wrap">
+                      <button
+                        onClick={() => handleGetAISuggestions('wordCutting')}
+                        disabled={aiLoading}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
+                          activeSuggestionType === 'wordCutting'
+                            ? 'bg-red-600 text-white shadow-md'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/20 border border-gray-200 dark:border-gray-700'
+                        }`}
+                      >
+                        Words Only {comprehensiveSuggestions && '•'}
+                      </button>
+                      <button
+                        onClick={() => handleGetAISuggestions('emDashes')}
+                        disabled={aiLoading}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
+                          activeSuggestionType === 'emDashes'
+                            ? 'bg-blue-600 text-white shadow-md'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-gray-200 dark:border-gray-700'
+                        }`}
+                      >
+                        Punctuation {comprehensiveSuggestions && '•'}
+                      </button>
+                      <button
+                        onClick={() => handleGetAISuggestions('paragraphs')}
+                        disabled={aiLoading}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
+                          activeSuggestionType === 'paragraphs'
+                            ? 'bg-amber-600 text-white shadow-md'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-amber-50 dark:hover:bg-amber-900/20 border border-gray-200 dark:border-gray-700'
+                        }`}
+                      >
+                        Structure {comprehensiveSuggestions && '•'}
+                      </button>
+                      <button
+                        onClick={() => handleGetAISuggestions('styleGuide')}
+                        disabled={aiLoading}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
+                          activeSuggestionType === 'styleGuide'
+                            ? 'bg-purple-600 text-white shadow-md'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-purple-900/20 border border-gray-200 dark:border-gray-700'
+                        }`}
+                      >
+                        Style Guide {comprehensiveSuggestions && '•'}
+                      </button>
+                    </div>
+                    {comprehensiveSuggestions && (
+                      <p className="text-[10px] text-green-600 dark:text-green-400 text-center">
+                        ✓ Smart Edit results loaded - click buttons to filter
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1245,11 +1385,26 @@ function HemingwaysDesk() {
                             <button
                               onClick={applyAllSuggestions}
                               className="w-full mt-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all"
-                              disabled={appliedSuggestions.size === aiSuggestions.suggestions.length}
+                              disabled={(() => {
+                                const applicableSuggestions = aiSuggestions.suggestions.filter(s => s.type !== 'paragraph');
+                                const appliedCount = applicableSuggestions.filter((s, i) =>
+                                  appliedSuggestions.has(`smartEdit-${aiSuggestions.suggestions.indexOf(s)}`)
+                                ).length;
+                                return appliedCount === applicableSuggestions.length;
+                              })()}
                             >
-                              {appliedSuggestions.size === aiSuggestions.suggestions.length
-                                ? 'All Applied ✓'
-                                : `Apply All ${aiSuggestions.suggestions.length - appliedSuggestions.size} Suggestions`}
+                              {(() => {
+                                const applicableSuggestions = aiSuggestions.suggestions.filter(s => s.type !== 'paragraph');
+                                const appliedCount = applicableSuggestions.filter((s, i) =>
+                                  appliedSuggestions.has(`smartEdit-${aiSuggestions.suggestions.indexOf(s)}`)
+                                ).length;
+                                const remainingCount = applicableSuggestions.length - appliedCount;
+
+                                if (appliedCount === applicableSuggestions.length) {
+                                  return 'All Applied ✓';
+                                }
+                                return `Apply All ${remainingCount} Edits (excl. paragraphs)`;
+                              })()}
                             </button>
                           </div>
                           {aiSuggestions.suggestions.map((suggestion, index) => {
@@ -1304,20 +1459,27 @@ function HemingwaysDesk() {
                                       </>
                                     )}
                                   </div>
-                                  {!isApplied && suggestion.type !== 'paragraph' && (
+                                  {!isApplied && (
                                     <button
                                       onClick={() => applySuggestion(
-                                        suggestion.original || suggestion.text,
+                                        suggestion.original || suggestion.text || suggestion.paragraph,
                                         suggestion.fixed,
-                                        suggestionId
+                                        suggestionId,
+                                        suggestion.action
                                       )}
                                       className={`px-3 py-1 ${
                                         suggestion.type === 'cut' ? 'bg-red-600 hover:bg-red-700' :
                                         suggestion.type === 'em-dash' ? 'bg-blue-600 hover:bg-blue-700' :
+                                        suggestion.type === 'paragraph' ? 'bg-amber-600 hover:bg-amber-700' :
                                         'bg-purple-600 hover:bg-purple-700'
                                       } text-white rounded text-xs font-semibold transition-colors`}
                                     >
-                                      Apply
+                                      {suggestion.type === 'paragraph' ?
+                                        (suggestion.action === 'split' ? 'Split' :
+                                         suggestion.action === 'combine' ? 'Combine' :
+                                         suggestion.action === 'isolate' ? 'Isolate' :
+                                         suggestion.action === 'expand' ? 'Review' : 'Apply')
+                                        : 'Apply'}
                                     </button>
                                   )}
                                   {isApplied && (
@@ -1421,26 +1583,53 @@ function HemingwaysDesk() {
                           <p className="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 mb-4">
                             Paragraph structure suggestions:
                           </p>
-                          {aiSuggestions.suggestions.map((suggestion, index) => (
-                            <div
-                              key={index}
-                              className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3 transition-all hover:border-amber-400 dark:hover:border-amber-600 hover:shadow-md cursor-pointer"
-                              onMouseEnter={() => handleSuggestionHover(suggestion.paragraph, true, true)}
-                              onMouseLeave={() => handleSuggestionHover(suggestion.paragraph, false, true)}
-                            >
-                              <p className="text-sm text-gray-800 dark:text-gray-100 font-medium mb-1">
-                                {suggestion.paragraph}...
-                              </p>
-                              <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
-                                <span className="font-semibold uppercase">{suggestion.action}:</span> {suggestion.reason}
-                              </p>
-                              {suggestion.location && (
-                                <p className="text-xs text-amber-600 dark:text-amber-500 italic">
-                                  Location: {suggestion.location}
-                                </p>
-                              )}
-                            </div>
-                          ))}
+                          {aiSuggestions.suggestions.map((suggestion, index) => {
+                            const suggestionId = `paragraphs-${index}`;
+                            const isApplied = appliedSuggestions.has(suggestionId);
+
+                            return (
+                              <div
+                                key={index}
+                                className={`bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3 transition-all hover:border-amber-400 dark:hover:border-amber-600 hover:shadow-md cursor-pointer ${
+                                  isApplied ? 'opacity-50' : ''
+                                }`}
+                                onMouseEnter={() => !isApplied && handleSuggestionHover(suggestion.paragraph, true, true)}
+                                onMouseLeave={() => handleSuggestionHover(suggestion.paragraph, false, true)}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex-1">
+                                    <p className="text-sm text-gray-800 dark:text-gray-100 font-medium mb-1">
+                                      {suggestion.paragraph}...
+                                    </p>
+                                    <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+                                      <span className="font-semibold uppercase">{suggestion.action}:</span> {suggestion.reason}
+                                    </p>
+                                    {suggestion.location && (
+                                      <p className="text-xs text-amber-600 dark:text-amber-500 italic">
+                                        Location: {suggestion.location}
+                                      </p>
+                                    )}
+                                  </div>
+                                  {!isApplied && (
+                                    <button
+                                      onClick={() => applySuggestion(suggestion.paragraph, null, suggestionId, suggestion.action)}
+                                      className="px-3 py-1 bg-amber-600 text-white rounded text-xs font-semibold hover:bg-amber-700 transition-colors"
+                                    >
+                                      {suggestion.action === 'split' ? 'Split' :
+                                       suggestion.action === 'combine' ? 'Combine' :
+                                       suggestion.action === 'isolate' ? 'Isolate' :
+                                       suggestion.action === 'expand' ? 'Review' : 'Apply'}
+                                    </button>
+                                  )}
+                                  {isApplied && (
+                                    <span className="px-3 py-1 bg-green-600 text-white rounded text-xs font-semibold">
+                                      Applied ✓
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </>
                       )}
 
@@ -1493,10 +1682,20 @@ function HemingwaysDesk() {
                         </>
                       )}
 
-                      {/* Raw content fallback */}
-                      {aiSuggestions.raw && (
-                        <div className="bg-gray-50 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
-                          <pre className="text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{aiSuggestions.raw}</pre>
+                      {/* Handle error cases or empty suggestions */}
+                      {aiSuggestions && (!aiSuggestions.suggestions || aiSuggestions.suggestions.length === 0) && (
+                        <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
+                          <p className="text-yellow-800 dark:text-yellow-300 font-semibold text-sm mb-2">
+                            No suggestions found
+                          </p>
+                          <p className="text-yellow-700 dark:text-yellow-400 text-sm">
+                            {aiSuggestions.error || 'The AI analysis completed but found no issues to fix. Your writing may already be quite clean!'}
+                          </p>
+                          {aiSuggestions.parseError && (
+                            <p className="text-xs text-yellow-600 dark:text-yellow-500 mt-2">
+                              Note: There was an issue parsing the AI response. Please try again.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>

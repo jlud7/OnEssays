@@ -493,7 +493,7 @@ Respond in JSON format:
         },
         body: JSON.stringify({
           model: 'claude-3-5-sonnet-20241022',
-          max_tokens: 8192,
+          max_tokens: 16384, // Increased to prevent truncation
           temperature: 0.3,
           messages: [{
             role: 'user',
@@ -528,7 +528,7 @@ Respond in JSON format:
             content: prompt
           }],
           temperature: 0.3,
-          max_tokens: 8192
+          max_tokens: 16384 // Increased to prevent truncation
         })
       });
 
@@ -543,21 +543,151 @@ Respond in JSON format:
     }
 
     // Try to parse as JSON
-    let suggestions;
+    let parsedContent;
     try {
       // Extract JSON from markdown code blocks if present
       const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/) || content.match(/```\n([\s\S]*?)\n```/);
-      const jsonText = jsonMatch ? jsonMatch[1] : content;
-      suggestions = JSON.parse(jsonText);
-    } catch (e) {
-      // If not valid JSON, return raw content
-      suggestions = { raw: content };
-    }
+      let jsonText = jsonMatch ? jsonMatch[1] : content;
 
-    return res.status(200).json({
-      suggestions,
-      suggestionType
-    });
+      console.log('Raw AI response (first 500 chars):', content.substring(0, 500));
+      console.log('Extracted JSON text (first 500 chars):', jsonText.substring(0, 500));
+
+      // Try to parse directly first
+      try {
+        parsedContent = JSON.parse(jsonText);
+      } catch (firstError) {
+        // If parsing fails, try to repair truncated JSON
+        console.log('Initial parse failed, attempting to repair truncated JSON...');
+
+        // Find the last complete suggestion object
+        const suggestionsMatch = jsonText.match(/"suggestions"\s*:\s*\[([\s\S]*)/);
+        if (suggestionsMatch) {
+          let suggestionsText = suggestionsMatch[1];
+
+          // Remove any incomplete objects at the end
+          // Find the last complete closing brace
+          let lastCompleteIndex = -1;
+          let braceCount = 0;
+          let inString = false;
+          let escapeNext = false;
+
+          for (let i = 0; i < suggestionsText.length; i++) {
+            const char = suggestionsText[i];
+
+            if (escapeNext) {
+              escapeNext = false;
+              continue;
+            }
+
+            if (char === '\\') {
+              escapeNext = true;
+              continue;
+            }
+
+            if (char === '"' && !escapeNext) {
+              inString = !inString;
+              continue;
+            }
+
+            if (inString) continue;
+
+            if (char === '{') braceCount++;
+            if (char === '}') {
+              braceCount--;
+              if (braceCount === 0) {
+                lastCompleteIndex = i;
+              }
+            }
+          }
+
+          if (lastCompleteIndex > -1) {
+            // Truncate to last complete object
+            suggestionsText = suggestionsText.substring(0, lastCompleteIndex + 1);
+            // Rebuild JSON
+            jsonText = `{"suggestions":[${suggestionsText}]}`;
+            console.log('Repaired JSON (first 500 chars):', jsonText.substring(0, 500));
+            parsedContent = JSON.parse(jsonText);
+            console.log('Successfully repaired truncated JSON');
+          } else {
+            throw firstError;
+          }
+        } else {
+          throw firstError;
+        }
+      }
+
+      console.log('Parsed content structure:', {
+        hasSuggestions: !!parsedContent.suggestions,
+        suggestionsIsArray: Array.isArray(parsedContent.suggestions),
+        suggestionCount: parsedContent.suggestions ? parsedContent.suggestions.length : 0,
+        hasStatistics: !!parsedContent.statistics,
+        hasRaw: !!parsedContent.raw,
+        topLevelKeys: Object.keys(parsedContent)
+      });
+
+      // Normalize the response structure
+      let suggestions = [];
+      let statistics = null;
+
+      // Handle various response structures
+      if (parsedContent.suggestions && Array.isArray(parsedContent.suggestions)) {
+        suggestions = parsedContent.suggestions;
+        statistics = parsedContent.statistics || parsedContent.summary || null;
+      } else if (Array.isArray(parsedContent)) {
+        // If parsedContent is directly an array, it's the suggestions
+        suggestions = parsedContent;
+      } else if (parsedContent.data && Array.isArray(parsedContent.data)) {
+        // Sometimes APIs return data in a 'data' field
+        suggestions = parsedContent.data;
+        statistics = parsedContent.statistics || parsedContent.summary || null;
+      } else if (typeof parsedContent === 'object' && parsedContent !== null) {
+        // Try to extract suggestions from any array property
+        for (const key of Object.keys(parsedContent)) {
+          if (Array.isArray(parsedContent[key])) {
+            suggestions = parsedContent[key];
+            break;
+          }
+        }
+      }
+
+      // Ensure suggestions have consistent structure for smartEdit
+      if (suggestionType === 'smartEdit' && suggestions.length > 0) {
+        suggestions = suggestions.map(s => {
+          // Ensure each suggestion has a type field
+          if (!s.type) {
+            // Try to infer type from other fields
+            if (s.text && !s.fixed) s.type = 'cut';
+            else if (s.original && s.fixed && (s.method || s.original.includes('—'))) s.type = 'em-dash';
+            else if (s.paragraph || s.action) s.type = 'paragraph';
+            else if (s.law || s.rule || s.lawName) s.type = 'style';
+            else s.type = 'unknown';
+          }
+          return s;
+        });
+      }
+
+      console.log('Final suggestion count:', suggestions.length);
+
+      return res.status(200).json({
+        suggestions: suggestions,
+        statistics: statistics,
+        suggestionType: suggestionType
+      });
+    } catch (e) {
+      console.error('Failed to parse AI response:', e);
+      console.error('Content that failed to parse:', content.substring(0, 1000));
+
+      // Don't try to create fake suggestions from unparsed content
+      // Instead, return a proper error response
+      return res.status(200).json({
+        suggestions: [],
+        statistics: null,
+        suggestionType: suggestionType,
+        error: 'The AI response could not be parsed. Please try again.',
+        parseError: true,
+        rawContent: content.substring(0, 500) // Include first 500 chars for debugging
+      });
+    }
 
   } catch (error) {
     console.error('Error:', error);
