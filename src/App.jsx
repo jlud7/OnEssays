@@ -130,6 +130,13 @@ function HemingwaysDesk() {
     }
   }, [essay, essayTitle, essayVolume, essayNumber, essaySubtitle, targetWordCount]);
 
+  // Helper function to strip HTML tags for accurate word count
+  const getTextContent = (html) => {
+    const temp = document.createElement('div');
+    temp.innerHTML = html;
+    return temp.textContent || temp.innerText || '';
+  };
+
   // Auto-save every 30 seconds if there are unsaved changes
   useEffect(() => {
     if (!unsavedChanges || !essayTitle.trim() || !currentEssay) return;
@@ -150,7 +157,8 @@ function HemingwaysDesk() {
 
     setSaving(true);
     try {
-      const wordCount = essay.trim() ? essay.trim().split(/\s+/).length : 0;
+      // Get word count from editor content (strip HTML tags for accurate count)
+      const wordCount = essay.trim() ? getTextContent(essay).trim().split(/\s+/).filter(w => w.length > 0).length : 0;
       const essayData = {
         title: essayTitle,
         subtitle: essaySubtitle || null,
@@ -513,12 +521,7 @@ function HemingwaysDesk() {
     }
   };
 
-  // Word count calculation (strip HTML tags for accurate count)
-  const getTextContent = (html) => {
-    const temp = document.createElement('div');
-    temp.innerHTML = html;
-    return temp.textContent || temp.innerText || '';
-  };
+  // Word count calculation (uses getTextContent helper defined above)
   const currentWordCount = essay.trim() ? getTextContent(essay).trim().split(/\s+/).filter(w => w.length > 0).length : 0;
 
   // Helper function to format date/time
