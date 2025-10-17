@@ -493,7 +493,7 @@ Respond in JSON format:
         },
         body: JSON.stringify({
           model: 'claude-3-5-sonnet-20241022',
-          max_tokens: 16384, // Increased to prevent truncation
+          max_tokens: 8192, // Claude 3.5 Sonnet maximum
           temperature: 0.3,
           messages: [{
             role: 'user',
@@ -537,7 +537,7 @@ Respond in JSON format:
             content: prompt
           }],
           temperature: 0.3,
-          max_tokens: 16384 // Increased to prevent truncation
+          max_tokens: 8192 // Keep within safe limits
         })
       });
 
