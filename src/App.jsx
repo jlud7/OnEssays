@@ -788,7 +788,7 @@ function HemingwaysDesk() {
                 ref={editorRef}
                 contentEditable
                 onInput={handleEditorInput}
-                placeholder="Begin writing your essay here. Focus on clear, direct prose in the Hemingway tradition..."
+                placeholder="Begin writing..."
                 className="flex-1 w-full p-4 md:p-6 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-base md:text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner outline-none overflow-y-auto"
                 style={{ fontFamily: "'Crimson Text', Georgia, serif" }}
                 suppressContentEditableWarning={true}
