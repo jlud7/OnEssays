@@ -53,8 +53,17 @@ function HemingwaysDesk() {
   const [highlightedText, setHighlightedText] = useState(null);
   const [originalEditorHTML, setOriginalEditorHTML] = useState('');
 
+  // Selection Assistant State
+  const [selectedText, setSelectedText] = useState('');
+  const [selectionPosition, setSelectionPosition] = useState(null);
+  const [selectionSuggestions, setSelectionSuggestions] = useState(null);
+  const [selectionLoading, setSelectionLoading] = useState(false);
+  const [selectionPrompt, setSelectionPrompt] = useState('');
+  const [showSelectionPrompt, setShowSelectionPrompt] = useState(false);
+
   // Editor ref for WYSIWYG formatting
   const editorRef = React.useRef(null);
+  const selectionToolbarRef = React.useRef(null);
 
   // Initialize authentication and load user data
   useEffect(() => {
@@ -147,6 +156,32 @@ function HemingwaysDesk() {
 
     return () => clearInterval(autoSaveInterval);
   }, [unsavedChanges, essayTitle, currentEssay]);
+
+  // Click-away detection for selection toolbar
+  useEffect(() => {
+    const handleClickAway = (e) => {
+      if (!selectionToolbarRef.current || !selectionPosition) return;
+
+      // Don't close if clicking inside the toolbar
+      if (selectionToolbarRef.current.contains(e.target)) return;
+
+      // Don't close if clicking inside the editor (might be making a new selection)
+      if (editorRef.current?.contains(e.target)) return;
+
+      // Close the toolbar
+      setSelectedText('');
+      setSelectionPosition(null);
+      setSelectionSuggestions(null);
+      setShowSelectionPrompt(false);
+      setSelectionPrompt('');
+      window.getSelection().removeAllRanges();
+    };
+
+    if (selectionPosition) {
+      document.addEventListener('mousedown', handleClickAway);
+      return () => document.removeEventListener('mousedown', handleClickAway);
+    }
+  }, [selectionPosition]);
 
   // Save essay function
   const handleSaveEssay = async (folder = 'drafts') => {
@@ -309,8 +344,11 @@ function HemingwaysDesk() {
       const filtered = comprehensiveSuggestions.suggestions.filter(s => {
         if (suggestionType === 'wordCutting') return s.type === 'cut';
         if (suggestionType === 'additions') {
-          // Additions are style suggestions where the fixed text is longer than original
-          return s.type === 'style' && s.original && s.fixed && s.fixed.length > s.original.length;
+          // Additions include both:
+          // 1. Explicit "expansion" type suggestions
+          // 2. Style suggestions where the fixed text is longer than original
+          return s.type === 'expansion' ||
+                 (s.type === 'style' && s.original && s.fixed && s.fixed.length > s.original.length);
         }
         if (suggestionType === 'paragraphs') return s.type === 'paragraph';
         if (suggestionType === 'styleGuide') return s.type === 'style';
@@ -599,6 +637,124 @@ function HemingwaysDesk() {
     }
   };
 
+  // Handle text selection in editor
+  const handleTextSelection = () => {
+    const selection = window.getSelection();
+    const text = selection.toString().trim();
+
+    if (text && text.length > 0 && editorRef.current?.contains(selection.anchorNode)) {
+      const range = selection.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+
+      setSelectedText(text);
+      setSelectionPosition({
+        top: rect.top + window.scrollY,
+        left: rect.left + window.scrollX + rect.width / 2
+      });
+
+      // Reset suggestions when new text is selected
+      setSelectionSuggestions(null);
+      setShowSelectionPrompt(false);
+    } else if (!text) {
+      // Only clear if there's truly no selection
+      // This prevents clearing when clicking inside the toolbar
+      const clickedToolbar = selectionToolbarRef.current?.contains(document.activeElement);
+      if (!clickedToolbar) {
+        setSelectedText('');
+        setSelectionPosition(null);
+        setSelectionSuggestions(null);
+        setShowSelectionPrompt(false);
+        setSelectionPrompt('');
+      }
+    }
+  };
+
+  // Get AI suggestions for selected text
+  const getSelectionSuggestions = async (text) => {
+    setSelectionLoading(true);
+    try {
+      const response = await fetch('/api/selection-assist', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          selectedText: text,
+          context: essay,
+          suggestionType: 'alternatives'
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        // Backend now returns an array of strings directly
+        setSelectionSuggestions(data.alternatives || []);
+      }
+    } catch (error) {
+      console.error('Selection suggestion error:', error);
+    } finally {
+      setSelectionLoading(false);
+    }
+  };
+
+  // Apply selected suggestion
+  const applySelectionSuggestion = (suggestion) => {
+    if (editorRef.current && selectedText) {
+      const updatedEssay = essay.replace(selectedText, suggestion);
+      setEssay(updatedEssay);
+      setUnsavedChanges(true);
+
+      if (editorRef.current) {
+        editorRef.current.innerHTML = updatedEssay;
+      }
+
+      // Close the popup immediately
+      setSelectedText('');
+      setSelectionPosition(null);
+      setSelectionSuggestions(null);
+      setShowSelectionPrompt(false);
+      setSelectionPrompt('');
+      window.getSelection().removeAllRanges();
+    }
+  };
+
+  // Handle selection prompt submission
+  const handleSelectionPromptSubmit = async () => {
+    if (!selectionPrompt.trim() || !selectedText) return;
+
+    setSelectionLoading(true);
+    try {
+      const response = await fetch('/api/selection-assist', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          selectedText: selectedText,
+          context: essay,
+          suggestionType: 'question',
+          prompt: selectionPrompt
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.response) {
+          // Show the AI response in the selection toolbar
+          setSelectionSuggestions([{
+            text: data.response,
+            type: 'response'
+          }]);
+        }
+      }
+    } catch (error) {
+      console.error('Selection prompt error:', error);
+    } finally {
+      setSelectionLoading(false);
+      setSelectionPrompt('');
+    }
+  };
+
   // Highlight text in the editor
   const highlightTextInEditor = (textToHighlight, isParagraph = false) => {
     if (!editorRef.current || !textToHighlight) return;
@@ -747,17 +903,29 @@ function HemingwaysDesk() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950 flex transition-colors">
       {/* Sidebar */}
-      <div className={`${sidebarOpen ? 'w-80' : 'w-0'} md:relative absolute md:relative inset-y-0 left-0 z-50 transition-all duration-300 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm border-r border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden`}>
+      {/* Backdrop for mobile sidebar */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <div className={`${sidebarOpen ? 'w-[85vw] sm:w-80' : 'w-0'} fixed md:relative inset-y-0 left-0 z-50 transition-all duration-300 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm border-r border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden`}>
         {/* Sidebar Header */}
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100">Your Essays</h2>
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="text-gray-500 dark:text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:text-gray-300 transition-colors"
-            >
-              <X size={20} />
-            </button>
+            <div className="flex items-center gap-2">
+              <DarkModeToggle />
+              <button
+                onClick={() => setSidebarOpen(false)}
+                className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
+                title="Close sidebar"
+              >
+                <X size={20} />
+              </button>
+            </div>
           </div>
           <button
             onClick={handleNewEssay}
@@ -1024,7 +1192,7 @@ function HemingwaysDesk() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col">
         {/* Header */}
-        <header className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-2 md:p-4 flex flex-col md:flex-row items-start md:items-center justify-between shadow-sm gap-2">
+        <header className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-2.5 sm:p-3 md:p-4 flex flex-col md:flex-row items-start md:items-center justify-between shadow-sm gap-2">
           <div className="flex items-center gap-2 md:gap-3 w-full md:w-auto">
             {!sidebarOpen && (
               <button
@@ -1034,8 +1202,8 @@ function HemingwaysDesk() {
                 <Menu size={24} />
               </button>
             )}
-            <FileText className="text-indigo-600" size={24} md:size={28} />
-            <h1 className="text-lg md:text-2xl font-serif font-bold text-gray-800 dark:text-gray-100">
+            <FileText className="text-indigo-600" size={20} />
+            <h1 className="text-base sm:text-lg md:text-2xl font-serif font-bold text-gray-800 dark:text-gray-100">
               Hemingway's Desk
             </h1>
           </div>
@@ -1105,27 +1273,28 @@ function HemingwaysDesk() {
             </div>
             <button
               onClick={() => setShowAIPanel(!showAIPanel)}
-              className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-base font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2 hidden md:flex"
+              className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2"
             >
-              <Zap size={16} className="md:hidden" />
+              <Zap size={14} className="md:hidden" />
               <Zap size={18} className="hidden md:block" />
-              <span className="hidden md:inline">AI Assistant</span>
-              <span className="md:hidden">AI</span>
+              <span className="hidden sm:inline">AI Assistant</span>
+              <span className="sm:hidden">AI</span>
             </button>
             <button
               onClick={() => handleSaveEssay(currentEssay?.folder || 'drafts')}
               disabled={saving}
-              className="bg-indigo-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-base font-semibold hover:bg-indigo-700 disabled:bg-gray-400 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2"
+              className="bg-indigo-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-indigo-700 disabled:bg-gray-400 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2"
             >
-              <Save size={16} className="md:hidden" />
+              <Save size={14} className="md:hidden" />
               <Save size={18} className="hidden md:block" />
-              <span className="hidden md:inline">{saving ? 'Saving...' : 'Save'}</span>
+              <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save'}</span>
             </button>
             <button
               onClick={handleSignOut}
-              className="bg-red-500 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-base font-semibold hover:bg-red-600 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2 hidden md:flex"
+              className="bg-red-500 text-white px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-red-600 transition-all shadow-md hover:shadow-lg flex items-center gap-1"
+              title="Sign Out"
             >
-              <LogOut size={16} className="md:hidden" />
+              <LogOut size={14} className="md:hidden" />
               <LogOut size={18} className="hidden md:block" />
               <span className="hidden md:inline">Sign Out</span>
             </button>
@@ -1191,9 +1360,9 @@ function HemingwaysDesk() {
           {/* Main Editor & AI Panel Container */}
           <div className="flex-1 flex">
             {/* Editor */}
-            <div className="flex-1 p-3 md:p-6 flex flex-col">
+            <div className="flex-1 p-2 sm:p-4 md:p-6 flex flex-col">
               {/* Formatting Toolbar */}
-              <div className="mb-3 flex flex-wrap items-center gap-1 md:gap-2 p-2 bg-white/60 dark:bg-gray-800/60 rounded-lg border border-gray-200 dark:border-gray-600">
+              <div className="mb-2 sm:mb-3 flex flex-wrap items-center gap-1 md:gap-2 p-1.5 sm:p-2 bg-white/60 dark:bg-gray-800/60 rounded-lg border border-gray-200 dark:border-gray-600">
                 <button
                   onClick={handleBold}
                   className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
@@ -1236,16 +1405,121 @@ function HemingwaysDesk() {
                 ref={editorRef}
                 contentEditable
                 onInput={handleEditorInput}
+                onMouseUp={handleTextSelection}
+                onKeyUp={handleTextSelection}
                 placeholder="Begin writing..."
-                className="flex-1 w-full p-4 md:p-6 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-base md:text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner outline-none overflow-y-auto"
+                className="flex-1 w-full p-3 sm:p-4 md:p-6 border border-gray-300 dark:border-gray-600 rounded-lg md:rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-[15px] sm:text-base md:text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner outline-none overflow-y-auto"
                 style={{ fontFamily: "'Crimson Text', Georgia, serif" }}
                 suppressContentEditableWarning={true}
               />
+
+              {/* Selection Assistant Toolbar */}
+              {selectionPosition && selectedText && (
+                <div
+                  ref={selectionToolbarRef}
+                  className="fixed z-50 animate-in fade-in duration-150"
+                  style={{
+                    top: `${selectionPosition.top - 8}px`,
+                    left: `${selectionPosition.left}px`,
+                    transform: 'translate(-50%, -100%)'
+                  }}
+                >
+                  <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-md text-gray-800 dark:text-gray-100 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+                    {/* Loading state */}
+                    {selectionLoading ? (
+                      <div className="p-2.5 flex items-center gap-2">
+                        <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-indigo-400 border-t-transparent"></div>
+                        <span className="text-xs text-gray-600 dark:text-gray-400">
+                          {showSelectionPrompt ? 'Thinking...' : 'Finding alternatives...'}
+                        </span>
+                      </div>
+                    ) : selectionSuggestions && selectionSuggestions.length > 0 ? (
+                      /* Show alternatives or AI response */
+                      <div className="p-2.5 max-w-[85vw] sm:max-w-xs">
+                        {selectionSuggestions[0].type === 'response' ? (
+                          /* AI response from Ask AI */
+                          <div className="space-y-2">
+                            <div className="bg-gray-50 dark:bg-gray-700/50 rounded p-2.5 text-xs leading-relaxed max-h-32 overflow-y-auto">
+                              {selectionSuggestions[0].text}
+                            </div>
+                            <button
+                              onClick={() => {
+                                setSelectionSuggestions(null);
+                                setShowSelectionPrompt(false);
+                              }}
+                              className="w-full text-xs text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 px-2 py-1 transition-colors"
+                            >
+                              Ask another question
+                            </button>
+                          </div>
+                        ) : (
+                          /* Alternatives list */
+                          <div className="space-y-1">
+                            {selectionSuggestions.map((suggestion, idx) => (
+                              <button
+                                key={idx}
+                                onClick={() => applySelectionSuggestion(suggestion)}
+                                className="w-full text-left px-2.5 py-1.5 bg-gray-50 dark:bg-gray-700/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded text-sm transition-colors border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800"
+                              >
+                                {suggestion}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : showSelectionPrompt ? (
+                      /* Ask AI input mode */
+                      <div className="p-2.5 w-[85vw] max-w-sm sm:w-72">
+                        <div className="space-y-2">
+                          <input
+                            type="text"
+                            value={selectionPrompt}
+                            onChange={(e) => setSelectionPrompt(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                handleSelectionPromptSubmit();
+                              }
+                            }}
+                            placeholder="Ask AI about this selection..."
+                            className="w-full px-2.5 py-1.5 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded text-xs placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-indigo-400 border border-gray-200 dark:border-gray-600"
+                            autoFocus
+                          />
+                          <button
+                            onClick={handleSelectionPromptSubmit}
+                            disabled={!selectionPrompt.trim()}
+                            className="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-medium px-2.5 py-1.5 rounded text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1"
+                          >
+                            <Zap size={11} />
+                            Ask AI
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      /* Initial state - show buttons */
+                      <div className="p-2 flex gap-2">
+                        <button
+                          onClick={() => getSelectionSuggestions(selectedText)}
+                          className="px-3 py-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded text-xs font-medium transition-colors"
+                        >
+                          Alternatives
+                        </button>
+                        <button
+                          onClick={() => setShowSelectionPrompt(true)}
+                          className="px-3 py-1.5 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded text-xs font-medium transition-colors flex items-center gap-1"
+                        >
+                          <Zap size={11} />
+                          Ask AI
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* AI Suggestions Panel - Fixed scrolling and improved UI */}
             {showAIPanel && (
-              <div className="absolute md:relative inset-0 md:inset-auto md:w-[450px] z-40 border-l border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm flex flex-col h-full panel-enter">
+              <div className="fixed md:relative inset-0 md:inset-auto md:w-[450px] z-50 md:z-40 border-l border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 md:bg-white/95 md:dark:bg-gray-800/95 backdrop-blur-sm flex flex-col h-full panel-enter">
                 {/* Panel Header - Fixed at top */}
                 <div className="flex-shrink-0 p-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/30 dark:to-purple-900/30">
                   <div className="flex items-center justify-between mb-3">
@@ -1281,50 +1555,50 @@ function HemingwaysDesk() {
                     <div className="flex gap-2 flex-wrap">
                       <button
                         onClick={() => handleGetAISuggestions('wordCutting')}
-                        disabled={aiLoading || !comprehensiveSuggestions}
+                        disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
                           activeSuggestionType === 'wordCutting'
                             ? 'bg-red-600 text-white shadow-md'
                             : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                       >
-                        Cuts {comprehensiveSuggestions && '•'}
+                        Cuts {comprehensiveSuggestions?.suggestions && '•'}
                       </button>
                       <button
                         onClick={() => handleGetAISuggestions('additions')}
-                        disabled={aiLoading || !comprehensiveSuggestions}
+                        disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
                           activeSuggestionType === 'additions'
                             ? 'bg-green-600 text-white shadow-md'
                             : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-green-50 dark:hover:bg-green-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                       >
-                        Additions {comprehensiveSuggestions && '•'}
+                        Additions {comprehensiveSuggestions?.suggestions && '•'}
                       </button>
                       <button
                         onClick={() => handleGetAISuggestions('paragraphs')}
-                        disabled={aiLoading || !comprehensiveSuggestions}
+                        disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
                           activeSuggestionType === 'paragraphs'
                             ? 'bg-amber-600 text-white shadow-md'
                             : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-amber-50 dark:hover:bg-amber-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                       >
-                        Structure {comprehensiveSuggestions && '•'}
+                        Structure {comprehensiveSuggestions?.suggestions && '•'}
                       </button>
                       <button
                         onClick={() => handleGetAISuggestions('styleGuide')}
-                        disabled={aiLoading || !comprehensiveSuggestions}
+                        disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
                           activeSuggestionType === 'styleGuide'
                             ? 'bg-purple-600 text-white shadow-md'
                             : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-purple-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                       >
-                        Style {comprehensiveSuggestions && '•'}
+                        Style {comprehensiveSuggestions?.suggestions && '•'}
                       </button>
                     </div>
-                    {comprehensiveSuggestions ? (
+                    {comprehensiveSuggestions?.suggestions ? (
                       <p className="text-[10px] text-green-600 dark:text-green-400 text-center">
                         ✓ Smart Edit results loaded - click buttons to filter
                       </p>
@@ -1398,10 +1672,24 @@ function HemingwaysDesk() {
                                   <span className="text-red-600">●</span>
                                   <span className="text-gray-600 dark:text-gray-400">Critical: {aiSuggestions.statistics.criticalIssues || 0}</span>
                                 </div>
-                                <div className="flex items-center gap-1">
-                                  <span className="text-amber-600">●</span>
-                                  <span className="text-gray-600 dark:text-gray-400">Words to cut: {aiSuggestions.statistics.estimatedWordsSaved || 0}</span>
-                                </div>
+                                {aiSuggestions.statistics.estimatedWordsSaved > 0 && (
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-red-600">●</span>
+                                    <span className="text-gray-600 dark:text-gray-400">Words to cut: {aiSuggestions.statistics.estimatedWordsSaved || 0}</span>
+                                  </div>
+                                )}
+                                {aiSuggestions.statistics.estimatedWordsAdded > 0 && (
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-green-600">●</span>
+                                    <span className="text-gray-600 dark:text-gray-400">Words to add: {aiSuggestions.statistics.estimatedWordsAdded || 0}</span>
+                                  </div>
+                                )}
+                                {aiSuggestions.statistics.netWordChange && (
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-indigo-600">●</span>
+                                    <span className="text-gray-600 dark:text-gray-400">Net change: {aiSuggestions.statistics.netWordChange > 0 ? '+' : ''}{aiSuggestions.statistics.netWordChange || 0}</span>
+                                  </div>
+                                )}
                               </div>
                             )}
                             <button
@@ -1435,14 +1723,17 @@ function HemingwaysDesk() {
                             const bgColor = suggestion.type === 'cut' ? 'bg-red-50 dark:bg-red-900/20' :
                                            suggestion.type === 'em-dash' ? 'bg-blue-50 dark:bg-blue-900/20' :
                                            suggestion.type === 'paragraph' ? 'bg-amber-50 dark:bg-amber-900/20' :
+                                           suggestion.type === 'expansion' ? 'bg-green-50 dark:bg-green-900/20' :
                                            'bg-purple-50 dark:bg-purple-900/20';
                             const borderColor = suggestion.type === 'cut' ? 'border-red-200 dark:border-red-800' :
                                               suggestion.type === 'em-dash' ? 'border-blue-200 dark:border-blue-800' :
                                               suggestion.type === 'paragraph' ? 'border-amber-200 dark:border-amber-800' :
+                                              suggestion.type === 'expansion' ? 'border-green-200 dark:border-green-800' :
                                               'border-purple-200 dark:border-purple-800';
                             const textColor = suggestion.type === 'cut' ? 'text-red-700 dark:text-red-400' :
                                             suggestion.type === 'em-dash' ? 'text-blue-700 dark:text-blue-400' :
                                             suggestion.type === 'paragraph' ? 'text-amber-700 dark:text-amber-400' :
+                                            suggestion.type === 'expansion' ? 'text-green-700 dark:text-green-400' :
                                             'text-purple-700 dark:text-purple-400';
 
                             return (
@@ -1493,6 +1784,7 @@ function HemingwaysDesk() {
                                         suggestion.type === 'cut' ? 'bg-red-600 hover:bg-red-700' :
                                         suggestion.type === 'em-dash' ? 'bg-blue-600 hover:bg-blue-700' :
                                         suggestion.type === 'paragraph' ? 'bg-amber-600 hover:bg-amber-700' :
+                                        suggestion.type === 'expansion' ? 'bg-green-600 hover:bg-green-700' :
                                         'bg-purple-600 hover:bg-purple-700'
                                       } text-white rounded text-xs font-semibold transition-colors`}
                                     >
@@ -1501,7 +1793,7 @@ function HemingwaysDesk() {
                                          suggestion.action === 'combine' ? 'Combine' :
                                          suggestion.action === 'isolate' ? 'Isolate' :
                                          suggestion.action === 'expand' ? 'Review' : 'Apply')
-                                        : 'Apply'}
+                                        : suggestion.type === 'expansion' ? 'Expand' : 'Apply'}
                                     </button>
                                   )}
                                   {isApplied && (
@@ -1515,6 +1807,11 @@ function HemingwaysDesk() {
                                   {suggestion.wordsSaved && (
                                     <span className="ml-2 font-semibold">
                                       (-{suggestion.wordsSaved} words)
+                                    </span>
+                                  )}
+                                  {suggestion.wordsAdded && (
+                                    <span className="ml-2 font-semibold">
+                                      (+{suggestion.wordsAdded} words)
                                     </span>
                                   )}
                                   {suggestion.location && (
