@@ -249,11 +249,13 @@ html {
   color: rgb(31, 41, 55) !important; /* gray-800 */
   caret-color: rgb(99, 102, 241);
   transition: color 200ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+  word-spacing: 0.05em;
+  letter-spacing: 0.01em;
 }
 
 .dark [contenteditable] {
   color: rgb(243, 244, 246) !important; /* gray-100 */
-  caret-color: rgb(165, 180, 252);
+  caret-color: rgb(255, 255, 255); /* white cursor in dark mode */
 }
 
 [contenteditable] *,
@@ -267,8 +269,35 @@ html {
   transition: color 200ms cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
+/* Improved paragraph spacing - creates proper paragraph breaks */
+[contenteditable] br + br {
+  display: block;
+  content: "";
+  margin-top: 1em;
+}
+
+/* Placeholder styling */
+[contenteditable]:empty:before {
+  content: attr(placeholder);
+  color: rgb(156, 163, 175); /* gray-400 */
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.dark [contenteditable]:empty:before {
+  color: rgb(107, 114, 128); /* gray-500 */
+}
+
 [contenteditable]:focus {
   outline: none;
+}
+
+/* Beautiful text rendering */
+[contenteditable] {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
 }
 
 /* Button hover effects */

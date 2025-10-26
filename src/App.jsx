@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline, Quote } from 'lucide-react';
+import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline, Quote, Type } from 'lucide-react';
 import { auth, essays as essaysAPI } from './supabase';
 import AuthComponent from './AuthComponent';
 import DarkModeToggle from './DarkModeToggle';
@@ -64,6 +64,20 @@ function HemingwaysDesk() {
   // Editor ref for WYSIWYG formatting
   const editorRef = React.useRef(null);
   const selectionToolbarRef = React.useRef(null);
+
+  // Font selection state
+  const [selectedFont, setSelectedFont] = useState('Garamond');
+
+  // Available fonts
+  const fonts = [
+    { name: 'Garamond', family: 'EB Garamond, Garamond, serif' },
+    { name: 'Baskerville', family: 'Libre Baskerville, Baskerville, serif' },
+    { name: 'Crimson', family: 'Crimson Text, Georgia, serif' },
+    { name: 'Lora', family: 'Lora, Georgia, serif' },
+    { name: 'Merriweather', family: 'Merriweather, Georgia, serif' },
+    { name: 'Georgia', family: 'Georgia, serif' },
+    { name: 'Times New Roman', family: 'Times New Roman, Times, serif' },
+  ];
 
   // Initialize authentication and load user data
   useEffect(() => {
@@ -607,25 +621,53 @@ function HemingwaysDesk() {
     }));
   };
 
+  // Save selection state
+  const savedSelection = React.useRef(null);
+
+  // Save current selection
+  const saveSelection = () => {
+    const selection = window.getSelection();
+    if (selection.rangeCount > 0) {
+      savedSelection.current = selection.getRangeAt(0);
+    }
+  };
+
+  // Restore saved selection
+  const restoreSelection = () => {
+    const selection = window.getSelection();
+    if (savedSelection.current) {
+      selection.removeAllRanges();
+      selection.addRange(savedSelection.current);
+    }
+  };
+
   // WYSIWYG formatting functions
   const handleBold = () => {
+    restoreSelection();
     document.execCommand('bold', false, null);
     editorRef.current?.focus();
+    saveSelection();
   };
 
   const handleItalic = () => {
+    restoreSelection();
     document.execCommand('italic', false, null);
     editorRef.current?.focus();
+    saveSelection();
   };
 
   const handleUnderline = () => {
+    restoreSelection();
     document.execCommand('underline', false, null);
     editorRef.current?.focus();
+    saveSelection();
   };
 
   const handleQuote = () => {
+    restoreSelection();
     document.execCommand('indent', false, null);
     editorRef.current?.focus();
+    saveSelection();
   };
 
   // Handle content changes in contenteditable
@@ -634,6 +676,63 @@ function HemingwaysDesk() {
       const content = editorRef.current.innerHTML;
       setEssay(content);
       setUnsavedChanges(true);
+    }
+  };
+
+  // Handle paste to strip formatting
+  const handlePaste = (e) => {
+    e.preventDefault();
+
+    // Get plain text from clipboard
+    const text = e.clipboardData.getData('text/plain');
+
+    // Insert text at cursor position
+    const selection = window.getSelection();
+    if (!selection.rangeCount) return;
+
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+
+    // Create a text node with the plain text
+    const textNode = document.createTextNode(text);
+    range.insertNode(textNode);
+
+    // Move cursor to end of inserted text
+    range.setStartAfter(textNode);
+    range.setEndAfter(textNode);
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    // Trigger input event to save changes
+    handleEditorInput();
+  };
+
+  // Handle enter key for proper paragraph spacing
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+
+      const selection = window.getSelection();
+      if (!selection.rangeCount) return;
+
+      const range = selection.getRangeAt(0);
+
+      // Create two line breaks for paragraph spacing
+      const br1 = document.createElement('br');
+      const br2 = document.createElement('br');
+
+      range.deleteContents();
+      range.insertNode(br2);
+      range.insertNode(br1);
+
+      // Move cursor after the breaks
+      range.setStartAfter(br2);
+      range.setEndAfter(br2);
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      // Trigger input event to save changes
+      handleEditorInput();
     }
   };
 
@@ -1363,7 +1462,27 @@ function HemingwaysDesk() {
             <div className="flex-1 p-2 sm:p-4 md:p-6 flex flex-col">
               {/* Formatting Toolbar */}
               <div className="mb-2 sm:mb-3 flex flex-wrap items-center gap-1 md:gap-2 p-1.5 sm:p-2 bg-white/60 dark:bg-gray-800/60 rounded-lg border border-gray-200 dark:border-gray-600">
+                {/* Font Selector */}
+                <div className="flex items-center gap-1.5 mr-1 md:mr-2 pr-2 md:pr-3 border-r border-gray-300 dark:border-gray-600">
+                  <Type size={16} className="text-gray-500 dark:text-gray-400 md:hidden" />
+                  <Type size={18} className="text-gray-500 dark:text-gray-400 hidden md:block" />
+                  <select
+                    value={selectedFont}
+                    onChange={(e) => setSelectedFont(e.target.value)}
+                    className="text-xs md:text-sm py-1 px-1.5 md:px-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-gray-700 dark:text-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none cursor-pointer"
+                    title="Select font"
+                  >
+                    {fonts.map(font => (
+                      <option key={font.name} value={font.name} style={{ fontFamily: font.family }}>
+                        {font.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Text Formatting Buttons */}
                 <button
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={handleBold}
                   className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
                   title="Bold (select text first)"
@@ -1372,6 +1491,7 @@ function HemingwaysDesk() {
                   <Bold size={18} className="hidden md:block" />
                 </button>
                 <button
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={handleItalic}
                   className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
                   title="Italic (select text first)"
@@ -1380,6 +1500,7 @@ function HemingwaysDesk() {
                   <Italic size={18} className="hidden md:block" />
                 </button>
                 <button
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={handleUnderline}
                   className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
                   title="Underline (select text first)"
@@ -1388,6 +1509,7 @@ function HemingwaysDesk() {
                   <Underline size={18} className="hidden md:block" />
                 </button>
                 <button
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={handleQuote}
                   className="p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
                   title="Quote/Indent (select text first)"
@@ -1405,11 +1527,22 @@ function HemingwaysDesk() {
                 ref={editorRef}
                 contentEditable
                 onInput={handleEditorInput}
-                onMouseUp={handleTextSelection}
-                onKeyUp={handleTextSelection}
+                onPaste={handlePaste}
+                onKeyDown={handleKeyDown}
+                onMouseUp={() => {
+                  handleTextSelection();
+                  saveSelection();
+                }}
+                onKeyUp={() => {
+                  handleTextSelection();
+                  saveSelection();
+                }}
                 placeholder="Begin writing..."
                 className="flex-1 w-full p-3 sm:p-4 md:p-6 border border-gray-300 dark:border-gray-600 rounded-lg md:rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-[15px] sm:text-base md:text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner outline-none overflow-y-auto"
-                style={{ fontFamily: "'Crimson Text', Georgia, serif" }}
+                style={{
+                  fontFamily: fonts.find(f => f.name === selectedFont)?.family || "'EB Garamond', Garamond, serif",
+                  lineHeight: '1.75'
+                }}
                 suppressContentEditableWarning={true}
               />
 
