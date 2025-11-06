@@ -127,8 +127,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Trigger to create versions (optional - uncomment if you want automatic versioning)
--- CREATE TRIGGER create_essay_version_trigger
---     AFTER UPDATE ON public.essays
---     FOR EACH ROW
---     EXECUTE FUNCTION public.create_essay_version();
+-- Trigger to create versions automatically on essay updates
+CREATE TRIGGER create_essay_version_trigger
+    AFTER UPDATE ON public.essays
+    FOR EACH ROW
+    EXECUTE FUNCTION public.create_essay_version();

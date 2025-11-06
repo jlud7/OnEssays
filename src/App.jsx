@@ -1,10 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline, Quote, Type } from 'lucide-react';
+import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline, Quote, Type, Clock } from 'lucide-react';
 import { auth, essays as essaysAPI } from './supabase';
 import AuthComponent from './AuthComponent';
 import DarkModeToggle from './DarkModeToggle';
+import ToastContainer from './components/ToastContainer';
+import VersionHistory from './components/VersionHistory';
+import { useToast } from './hooks/useToast';
 
 function HemingwaysDesk() {
+  // Toast notifications
+  const toast = useToast();
+
   // Authentication State
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -67,6 +73,13 @@ function HemingwaysDesk() {
 
   // Font selection state
   const [selectedFont, setSelectedFont] = useState('Garamond');
+
+  // Version history state
+  const [showVersionHistory, setShowVersionHistory] = useState(false);
+
+  // Export/Import menu state
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const importFileInputRef = React.useRef(null);
 
   // Available fonts
   const fonts = [
@@ -197,10 +210,24 @@ function HemingwaysDesk() {
     }
   }, [selectionPosition]);
 
+  // Close export menu on click outside
+  useEffect(() => {
+    const handleClickAway = (e) => {
+      if (showExportMenu && !e.target.closest('.relative')) {
+        setShowExportMenu(false);
+      }
+    };
+
+    if (showExportMenu) {
+      document.addEventListener('mousedown', handleClickAway);
+      return () => document.removeEventListener('mousedown', handleClickAway);
+    }
+  }, [showExportMenu]);
+
   // Save essay function
   const handleSaveEssay = async (folder = 'drafts') => {
     if (!essayTitle.trim()) {
-      alert('Please add a title before saving');
+      toast.warning('Please add a title before saving');
       return;
     }
 
@@ -230,15 +257,16 @@ function HemingwaysDesk() {
       }
 
       if (result.error) {
-        alert('Failed to save essay: ' + result.error.message);
+        toast.error('Failed to save essay: ' + result.error.message);
       } else {
         setCurrentEssay(result.data[0]);
         setUnsavedChanges(false);
         await loadUserEssays();
+        toast.success('Essay saved successfully');
       }
     } catch (error) {
       console.error('Save error:', error);
-      alert('Failed to save essay');
+      toast.error('Failed to save essay');
     } finally {
       setSaving(false);
     }
@@ -291,6 +319,17 @@ function HemingwaysDesk() {
     setUnsavedChanges(false);
   };
 
+  // Restore a version
+  const handleRestoreVersion = async (content) => {
+    setEssay(content);
+    if (editorRef.current) {
+      editorRef.current.innerHTML = content;
+    }
+    setUnsavedChanges(true);
+    setShowVersionHistory(false);
+    toast.success('Version restored. Save to keep changes.');
+  };
+
   // Delete essay
   const handleDeleteEssay = async (essayId) => {
     const confirmed = confirm('Are you sure you want to delete this essay? This cannot be undone.');
@@ -299,16 +338,17 @@ function HemingwaysDesk() {
     try {
       const { error } = await essaysAPI.delete(essayId);
       if (error) {
-        alert('Failed to delete essay: ' + error.message);
+        toast.error('Failed to delete essay: ' + error.message);
       } else {
         if (currentEssay?.id === essayId) {
           handleNewEssay();
         }
         await loadUserEssays();
+        toast.success('Essay deleted successfully');
       }
     } catch (error) {
       console.error('Delete error:', error);
-      alert('Failed to delete essay');
+      toast.error('Failed to delete essay');
     }
   };
 
@@ -317,23 +357,140 @@ function HemingwaysDesk() {
     try {
       const { error } = await essaysAPI.update(essayId, { folder: newFolder });
       if (error) {
-        alert('Failed to move essay: ' + error.message);
+        toast.error('Failed to move essay: ' + error.message);
       } else {
         if (currentEssay?.id === essayId) {
           setCurrentEssay({ ...currentEssay, folder: newFolder });
         }
         await loadUserEssays();
+        toast.success('Essay moved successfully');
       }
     } catch (error) {
       console.error('Move error:', error);
-      alert('Failed to move essay');
+      toast.error('Failed to move essay');
     }
+  };
+
+  // Export current essay as JSON
+  const handleExportEssay = (format = 'json') => {
+    if (!currentEssay) {
+      toast.warning('No essay to export');
+      return;
+    }
+
+    let content, filename, mimeType;
+
+    if (format === 'json') {
+      content = JSON.stringify(currentEssay, null, 2);
+      filename = `${currentEssay.title.replace(/[^a-z0-9]/gi, '_')}.json`;
+      mimeType = 'application/json';
+    } else if (format === 'markdown') {
+      const textContent = getTextContent(currentEssay.content);
+      content = `# ${currentEssay.title}\n\n`;
+      if (currentEssay.subtitle) content += `## ${currentEssay.subtitle}\n\n`;
+      if (currentEssay.volume) content += `**Volume:** ${currentEssay.volume}\n\n`;
+      if (currentEssay.number) content += `**Number:** ${currentEssay.number}\n\n`;
+      content += textContent;
+      filename = `${currentEssay.title.replace(/[^a-z0-9]/gi, '_')}.md`;
+      mimeType = 'text/markdown';
+    } else {
+      // Plain text
+      content = getTextContent(currentEssay.content);
+      filename = `${currentEssay.title.replace(/[^a-z0-9]/gi, '_')}.txt`;
+      mimeType = 'text/plain';
+    }
+
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    toast.success(`Essay exported as ${format.toUpperCase()}`);
+  };
+
+  // Export all essays
+  const handleExportAllEssays = () => {
+    const allEssays = [...essays.ideas, ...essays.drafts, ...essays.completed];
+    if (allEssays.length === 0) {
+      toast.warning('No essays to export');
+      return;
+    }
+
+    const content = JSON.stringify(allEssays, null, 2);
+    const filename = `hemingways-desk-backup-${new Date().toISOString().split('T')[0]}.json`;
+    const blob = new Blob([content], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    toast.success(`Exported ${allEssays.length} essay${allEssays.length !== 1 ? 's' : ''}`);
+  };
+
+  // Import essays from file
+  const handleImportEssays = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const imported = JSON.parse(e.target.result);
+        const essaysToImport = Array.isArray(imported) ? imported : [imported];
+
+        let successCount = 0;
+        let errorCount = 0;
+
+        for (const essayData of essaysToImport) {
+          try {
+            // Remove id and timestamps to create new essays
+            const { id, created_at, updated_at, ...essayWithoutId } = essayData;
+            const result = await essaysAPI.create({
+              ...essayWithoutId,
+              user_id: user.id
+            });
+
+            if (result.error) {
+              errorCount++;
+            } else {
+              successCount++;
+            }
+          } catch (error) {
+            errorCount++;
+          }
+        }
+
+        await loadUserEssays();
+
+        if (successCount > 0) {
+          toast.success(`Imported ${successCount} essay${successCount !== 1 ? 's' : ''}`);
+        }
+        if (errorCount > 0) {
+          toast.error(`Failed to import ${errorCount} essay${errorCount !== 1 ? 's' : ''}`);
+        }
+      } catch (error) {
+        console.error('Import error:', error);
+        toast.error('Failed to parse file. Please ensure it\'s a valid JSON file.');
+      }
+    };
+
+    reader.readAsText(file);
+    event.target.value = ''; // Reset file input
   };
 
   // Get AI Suggestions
   const handleGetAISuggestions = async (suggestionType) => {
     if (!essay.trim()) {
-      alert('Please write some content first');
+      toast.warning('Please write some content first');
       return;
     }
 
@@ -467,7 +624,7 @@ function HemingwaysDesk() {
   };
 
   // Apply a suggestion with animation
-  const applySuggestion = (original, fixed, suggestionId, action = null) => {
+  const applySuggestion = (original, fixed, suggestionId, action = null, location = null) => {
     removeHighlighting();
 
     let updatedEssay = essay;
@@ -475,30 +632,82 @@ function HemingwaysDesk() {
     // Handle paragraph suggestions with specific actions
     if (action) {
       const paragraphStart = original.replace('...', '').trim();
+      const textContent = getTextContent(essay);
 
       switch (action) {
         case 'split':
-          // Split paragraph at indicated location
-          // For now, we'll add a double line break in the middle of the paragraph
-          const splitIndex = Math.floor(paragraphStart.length / 2);
-          const beforeSplit = paragraphStart.substring(0, splitIndex);
-          const afterSplit = paragraphStart.substring(splitIndex);
-          updatedEssay = essay.replace(paragraphStart, beforeSplit + '\n\n' + afterSplit);
+          // Find the full paragraph in the essay
+          const fullParagraphMatch = textContent.match(new RegExp(
+            paragraphStart.substring(0, 50).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?(?=\\n\\n|$)'
+          ));
+
+          if (fullParagraphMatch) {
+            const fullParagraph = fullParagraphMatch[0];
+            let splitPoint;
+
+            // Try to parse location hint from AI
+            if (location) {
+              // Look for sentence ending patterns mentioned in location
+              const sentenceMatch = location.match(/ending with[:\s]+["']?([^"']+)["']?/i);
+              if (sentenceMatch) {
+                const targetSentence = sentenceMatch[1].trim();
+                const sentenceIndex = fullParagraph.indexOf(targetSentence);
+                if (sentenceIndex !== -1) {
+                  splitPoint = sentenceIndex + targetSentence.length;
+                }
+              }
+            }
+
+            // Fallback: split after first complete sentence past midpoint
+            if (!splitPoint) {
+              const midPoint = Math.floor(fullParagraph.length / 2);
+              const afterMid = fullParagraph.substring(midPoint);
+              const sentenceEnd = afterMid.match(/[.!?]\s+/);
+              if (sentenceEnd) {
+                splitPoint = midPoint + sentenceEnd.index + sentenceEnd[0].length;
+              } else {
+                splitPoint = Math.floor(fullParagraph.length / 2);
+              }
+            }
+
+            const beforeSplit = fullParagraph.substring(0, splitPoint).trim();
+            const afterSplit = fullParagraph.substring(splitPoint).trim();
+            updatedEssay = essay.replace(fullParagraph, beforeSplit + '\n\n' + afterSplit);
+          }
           break;
 
         case 'combine':
           // Find and combine with next paragraph
-          const paragraphPattern = new RegExp(paragraphStart.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\n\\n\\s*', 'g');
-          updatedEssay = essay.replace(paragraphPattern, paragraphStart + ' ');
+          // Look for the paragraph followed by double line breaks
+          const combinePattern = new RegExp(
+            paragraphStart.substring(0, 50).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?\\n\\n+',
+            'g'
+          );
+          updatedEssay = essay.replace(combinePattern, (match) => {
+            return match.replace(/\n\n+/g, ' ');
+          });
           break;
 
         case 'isolate':
           // Add extra line breaks around the paragraph for emphasis
-          updatedEssay = essay.replace(paragraphStart, '\n\n' + paragraphStart + '\n\n');
+          // Find the full paragraph first
+          const isolateMatch = textContent.match(new RegExp(
+            paragraphStart.substring(0, 50).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?(?=\\n\\n|$)'
+          ));
+
+          if (isolateMatch) {
+            const fullIsolateParagraph = isolateMatch[0];
+            // Ensure it has breathing room
+            updatedEssay = essay.replace(
+              fullIsolateParagraph,
+              '\n\n' + fullIsolateParagraph.trim() + '\n\n'
+            );
+          }
           break;
 
         case 'expand':
-          // For now, just mark as applied without changes (user needs to manually expand)
+          // Mark as applied, user should manually expand based on suggestion
+          toast.info('Please review and manually expand this section');
           break;
 
         default:
@@ -1388,6 +1597,93 @@ function HemingwaysDesk() {
               <Save size={18} className="hidden md:block" />
               <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save'}</span>
             </button>
+            {currentEssay && (
+              <button
+                onClick={() => setShowVersionHistory(true)}
+                className="bg-gray-600 text-white px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-gray-700 transition-all shadow-md hover:shadow-lg flex items-center gap-1"
+                title="Version History"
+              >
+                <Clock size={14} className="md:hidden" />
+                <Clock size={18} className="hidden md:block" />
+                <span className="hidden md:inline">History</span>
+              </button>
+            )}
+            <div className="relative">
+              <button
+                onClick={() => setShowExportMenu(!showExportMenu)}
+                className="bg-green-600 text-white px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-green-700 transition-all shadow-md hover:shadow-lg flex items-center gap-1"
+                title="Export/Import"
+              >
+                <Download size={14} className="md:hidden" />
+                <Download size={18} className="hidden md:block" />
+                <span className="hidden md:inline">Export</span>
+              </button>
+              {showExportMenu && (
+                <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 z-50">
+                  {currentEssay && (
+                    <>
+                      <button
+                        onClick={() => {
+                          handleExportEssay('json');
+                          setShowExportMenu(false);
+                        }}
+                        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+                      >
+                        <Download size={14} />
+                        Export as JSON
+                      </button>
+                      <button
+                        onClick={() => {
+                          handleExportEssay('markdown');
+                          setShowExportMenu(false);
+                        }}
+                        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+                      >
+                        <Download size={14} />
+                        Export as Markdown
+                      </button>
+                      <button
+                        onClick={() => {
+                          handleExportEssay('text');
+                          setShowExportMenu(false);
+                        }}
+                        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 border-b border-gray-200 dark:border-gray-700"
+                      >
+                        <Download size={14} />
+                        Export as Text
+                      </button>
+                    </>
+                  )}
+                  <button
+                    onClick={() => {
+                      handleExportAllEssays();
+                      setShowExportMenu(false);
+                    }}
+                    className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+                  >
+                    <Download size={14} />
+                    Export All Essays
+                  </button>
+                  <button
+                    onClick={() => {
+                      importFileInputRef.current?.click();
+                      setShowExportMenu(false);
+                    }}
+                    className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 rounded-b-lg"
+                  >
+                    <Upload size={14} />
+                    Import Essays
+                  </button>
+                </div>
+              )}
+            </div>
+            <input
+              ref={importFileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleImportEssays}
+              className="hidden"
+            />
             <button
               onClick={handleSignOut}
               className="bg-red-500 text-white px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-red-600 transition-all shadow-md hover:shadow-lg flex items-center gap-1"
@@ -1911,7 +2207,8 @@ function HemingwaysDesk() {
                                         suggestion.original || suggestion.text || suggestion.paragraph,
                                         suggestion.fixed,
                                         suggestionId,
-                                        suggestion.action
+                                        suggestion.action,
+                                        suggestion.location
                                       )}
                                       className={`px-3 py-1 ${
                                         suggestion.type === 'cut' ? 'bg-red-600 hover:bg-red-700' :
@@ -2089,7 +2386,7 @@ function HemingwaysDesk() {
                                   </div>
                                   {!isApplied && (
                                     <button
-                                      onClick={() => applySuggestion(suggestion.paragraph, null, suggestionId, suggestion.action)}
+                                      onClick={() => applySuggestion(suggestion.paragraph, null, suggestionId, suggestion.action, suggestion.location)}
                                       className="px-3 py-1 bg-amber-600 text-white rounded text-xs font-semibold hover:bg-amber-700 transition-colors"
                                     >
                                       {suggestion.action === 'split' ? 'Split' :
@@ -2206,6 +2503,19 @@ function HemingwaysDesk() {
 
       {/* Dark Mode Toggle */}
       <DarkModeToggle />
+
+      {/* Toast Notifications */}
+      <ToastContainer toasts={toast.toasts} removeToast={toast.removeToast} />
+
+      {/* Version History Modal */}
+      {showVersionHistory && currentEssay && (
+        <VersionHistory
+          essayId={currentEssay.id}
+          currentContent={essay}
+          onRestore={handleRestoreVersion}
+          onClose={() => setShowVersionHistory(false)}
+        />
+      )}
     </div>
   );
 }

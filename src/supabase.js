@@ -90,14 +90,36 @@ export const essays = {
   subscribe: (callback) => {
     return supabase
       .channel('essays')
-      .on('postgres_changes', 
-        { 
-          event: '*', 
-          schema: 'public', 
-          table: 'essays' 
-        }, 
+      .on('postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'essays'
+        },
         callback
       )
       .subscribe()
+  }
+}
+
+export const versions = {
+  // Get all versions for an essay
+  getAll: async (essayId) => {
+    const { data, error } = await supabase
+      .from('essay_versions')
+      .select('*')
+      .eq('essay_id', essayId)
+      .order('version_number', { ascending: false })
+    return { data, error }
+  },
+
+  // Get a specific version
+  getOne: async (versionId) => {
+    const { data, error } = await supabase
+      .from('essay_versions')
+      .select('*')
+      .eq('id', versionId)
+      .single()
+    return { data, error }
   }
 }
