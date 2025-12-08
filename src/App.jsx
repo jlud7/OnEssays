@@ -1455,7 +1455,7 @@ function HemingwaysDesk() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col h-screen overflow-hidden">
         {/* Header */}
         <header className="bg-parchment-50/90 dark:bg-ink-800/90 backdrop-blur-sm border-b border-parchment-300 dark:border-ink-700 p-2.5 sm:p-3 md:p-4 flex flex-col md:flex-row items-start md:items-center justify-between shadow-literary gap-2">
           <div className="flex items-center gap-2 md:gap-3 w-full md:w-auto">
@@ -1567,7 +1567,7 @@ function HemingwaysDesk() {
         </header>
 
         {/* Content Area */}
-        <div className="flex-1 flex flex-col">
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           {/* Essay Metadata */}
           <div className="bg-parchment-50/60 dark:bg-ink-800/60 backdrop-blur-sm border-b border-parchment-300 dark:border-ink-700 p-2 md:p-4">
             <div className="grid grid-cols-12 gap-2 md:gap-3">
@@ -1623,9 +1623,9 @@ function HemingwaysDesk() {
           </div>
 
           {/* Main Editor & AI Panel Container */}
-          <div className="flex-1 flex">
+          <div className="flex-1 flex min-h-0 overflow-hidden">
             {/* Editor */}
-            <div className="flex-1 p-2 sm:p-4 md:p-6 flex flex-col">
+            <div className="flex-1 p-2 sm:p-4 md:p-6 flex flex-col min-h-0 overflow-hidden">
               {/* Formatting Toolbar */}
               <div className="mb-2 sm:mb-3 flex flex-wrap items-center gap-1 md:gap-2 p-1.5 sm:p-2 bg-parchment-50/60 dark:bg-ink-800/60 rounded-lg border border-parchment-300 dark:border-ink-600">
                 {/* Font Selector */}
@@ -2496,7 +2496,7 @@ function HemingwaysDesk() {
           </div>
 
           {/* Reading Stats & User Info Footer */}
-          <div className="bg-parchment-100/80 dark:bg-ink-800/80 backdrop-blur-sm border-t border-parchment-300 dark:border-ink-700 p-2 md:p-3">
+          <div className="flex-shrink-0 bg-parchment-100/80 dark:bg-ink-800/80 backdrop-blur-sm border-t border-parchment-300 dark:border-ink-700 p-2 md:p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {/* Reading Stats */}
               <div className="flex flex-wrap items-center gap-3 md:gap-6 text-xs text-ink-500 dark:text-parchment-400" style={{ fontFamily: 'var(--font-ui)' }}>
