@@ -2,9 +2,82 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================
+   HEMINGWAY'S DESK - LITERARY DESIGN SYSTEM
+   A warm, sophisticated palette inspired by 
+   vintage typewriters and aged paper
+   ============================================ */
+
+:root {
+  /* Light Mode - Warm Parchment Theme */
+  --color-bg-primary: #faf8f5;        /* Warm cream background */
+  --color-bg-secondary: #f5f2ed;      /* Slightly darker cream */
+  --color-bg-tertiary: #ebe7e0;       /* Muted beige */
+  --color-bg-paper: #fffef9;          /* White paper feel */
+  
+  --color-text-primary: #2d2a26;      /* Rich dark brown */
+  --color-text-secondary: #5c564d;    /* Medium brown */
+  --color-text-tertiary: #8a8279;     /* Muted brown */
+  --color-text-muted: #b5aea3;        /* Light brown */
+  
+  --color-accent-primary: #c47d2a;    /* Warm amber/bronze */
+  --color-accent-secondary: #1e5f5f;  /* Deep teal */
+  --color-accent-tertiary: #8b4a6b;   /* Muted plum */
+  
+  --color-border: rgba(45, 42, 38, 0.12);
+  --color-border-hover: rgba(45, 42, 38, 0.2);
+  
+  --color-success: #3a7d4a;
+  --color-warning: #b87a20;
+  --color-error: #a8443a;
+  
+  --shadow-sm: 0 1px 2px rgba(45, 42, 38, 0.06);
+  --shadow-md: 0 4px 12px rgba(45, 42, 38, 0.08);
+  --shadow-lg: 0 8px 24px rgba(45, 42, 38, 0.12);
+  --shadow-xl: 0 16px 48px rgba(45, 42, 38, 0.16);
+  
+  --font-ui: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Spectral', Georgia, serif;
+}
+
+.dark {
+  /* Dark Mode - Deep Navy Library Theme */
+  --color-bg-primary: #0f1419;        /* Deep navy black */
+  --color-bg-secondary: #171c24;      /* Slightly lighter navy */
+  --color-bg-tertiary: #1e252f;       /* Card background */
+  --color-bg-paper: #232b38;          /* Paper/editor bg */
+  
+  --color-text-primary: #e8e6e1;      /* Warm white */
+  --color-text-secondary: #b8b5ae;    /* Muted cream */
+  --color-text-tertiary: #7a766d;     /* Dark cream */
+  --color-text-muted: #4a473f;        /* Very muted */
+  
+  --color-accent-primary: #e4a853;    /* Bright amber */
+  --color-accent-secondary: #4ecdc4;  /* Bright teal */
+  --color-accent-tertiary: #c78daf;   /* Light plum */
+  
+  --color-border: rgba(232, 230, 225, 0.08);
+  --color-border-hover: rgba(232, 230, 225, 0.15);
+  
+  --color-success: #5cb176;
+  --color-warning: #e4a853;
+  --color-error: #e07a6e;
+  
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+
 @layer base {
   html {
     font-feature-settings: "rlig" 1, "calt" 1;
+    font-family: var(--font-ui);
+  }
+  
+  body {
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
   }
 }
 
@@ -409,4 +482,174 @@ button:active:not(:disabled) {
 
 .interactive:active {
   @apply scale-95;
+}
+
+/* ============================================
+   LITERARY EDITOR ENHANCEMENTS
+   ============================================ */
+
+/* Paper-like editor background with subtle texture */
+.editor-paper {
+  background-color: var(--color-bg-paper);
+  background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%239C8C7C' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+
+.dark .editor-paper {
+  background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23E8E6E1' fill-opacity='0.02'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Refined sidebar styling */
+.sidebar-literary {
+  background: linear-gradient(180deg, var(--color-bg-secondary) 0%, var(--color-bg-primary) 100%);
+  border-right: 1px solid var(--color-border);
+}
+
+/* Essay cards with subtle depth */
+.essay-card-literary {
+  background-color: var(--color-bg-paper);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.essay-card-literary:hover {
+  border-color: var(--color-accent-primary);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+/* Warm accent buttons */
+.btn-accent {
+  background: linear-gradient(135deg, var(--color-accent-primary) 0%, #d48a32 100%);
+  color: white;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm), 0 2px 8px rgba(196, 125, 42, 0.25);
+  transition: all 0.2s ease;
+}
+
+.btn-accent:hover {
+  box-shadow: var(--shadow-md), 0 4px 16px rgba(196, 125, 42, 0.35);
+  transform: translateY(-1px);
+}
+
+.dark .btn-accent {
+  box-shadow: var(--shadow-sm), 0 2px 8px rgba(228, 168, 83, 0.2);
+}
+
+.dark .btn-accent:hover {
+  box-shadow: var(--shadow-md), 0 4px 16px rgba(228, 168, 83, 0.3);
+}
+
+/* Teal secondary accent */
+.btn-teal {
+  background: linear-gradient(135deg, var(--color-accent-secondary) 0%, #267575 100%);
+  color: white;
+  font-weight: 600;
+}
+
+/* Refined input styling */
+.input-literary {
+  background-color: var(--color-bg-paper);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  transition: all 0.2s ease;
+}
+
+.input-literary:focus {
+  border-color: var(--color-accent-primary);
+  box-shadow: 0 0 0 3px rgba(196, 125, 42, 0.15);
+  outline: none;
+}
+
+.dark .input-literary:focus {
+  box-shadow: 0 0 0 3px rgba(228, 168, 83, 0.15);
+}
+
+/* Reading stats bar */
+.stats-bar {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary);
+  background-color: var(--color-bg-secondary);
+  border-top: 1px solid var(--color-border);
+}
+
+/* Slide in from bottom animation */
+@keyframes slideInFromBottom {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.slide-in-from-bottom-4 {
+  animation: slideInFromBottom 0.3s ease-out;
+}
+
+/* Typewriter cursor effect for focus mode */
+.typewriter-cursor [contenteditable]:focus {
+  caret-color: var(--color-accent-primary);
+}
+
+/* Warm scrollbar */
+.warm-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.warm-scroll::-webkit-scrollbar-track {
+  background: var(--color-bg-secondary);
+  border-radius: 4px;
+}
+
+.warm-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-accent-primary);
+  opacity: 0.4;
+  border-radius: 4px;
+}
+
+.warm-scroll::-webkit-scrollbar-thumb:hover {
+  opacity: 0.6;
+}
+
+/* Chat message bubbles */
+.chat-bubble-user {
+  background: linear-gradient(135deg, var(--color-accent-primary) 0%, #d48a32 100%);
+  color: white;
+}
+
+.chat-bubble-assistant {
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+}
+
+/* Folder header styling */
+.folder-header {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.7rem;
+  color: var(--color-text-tertiary);
+}
+
+/* Word count badge */
+.word-count-badge {
+  font-family: var(--font-ui);
+  font-size: 0.65rem;
+  font-weight: 600;
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-secondary);
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+}
+
+/* Reading progress indicator */
+.reading-progress {
+  height: 2px;
+  background: linear-gradient(90deg, var(--color-accent-primary) 0%, var(--color-accent-secondary) 100%);
 }

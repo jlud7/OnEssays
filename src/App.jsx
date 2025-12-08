@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline, Quote, Type } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { AlertCircle, FileText, Zap, Layers, Plus, Minus, Copy, Check, Folder, FolderOpen, Save, Trash2, Edit2, X, Menu, ChevronRight, ChevronDown, Download, Upload, Dices, BookOpen, LogOut, User, PlusCircle, MoreVertical, Archive, Lightbulb, Bold, Italic, Underline, Quote, Type, Volume2, VolumeX, Pause, Play, MessageCircle, Send, Sparkles, Clock, BarChart3 } from 'lucide-react';
 import { auth, essays as essaysAPI } from './supabase';
 import AuthComponent from './AuthComponent';
 import DarkModeToggle from './DarkModeToggle';
@@ -61,22 +61,47 @@ function HemingwaysDesk() {
   const [selectionPrompt, setSelectionPrompt] = useState('');
   const [showSelectionPrompt, setShowSelectionPrompt] = useState(false);
 
+  // Text-to-Speech State
+  const [ttsLoading, setTtsLoading] = useState(false);
+  const [ttsAudioUrl, setTtsAudioUrl] = useState(null);
+  const [ttsPlaying, setTtsPlaying] = useState(false);
+  const [ttsError, setTtsError] = useState(null);
+  const [selectedVoice, setSelectedVoice] = useState('English_CaptivatingStoryteller');
+  const [showTtsPlayer, setShowTtsPlayer] = useState(false);
+  const audioRef = useRef(null);
+
+  // Available TTS voices
+  const ttsVoices = [
+    { id: 'English_CaptivatingStoryteller', name: 'Storyteller', description: 'Warm, engaging narrator' },
+    { id: 'English_Trustworth_Man', name: 'Trustworthy', description: 'Confident male voice' },
+    { id: 'English_CalmWoman', name: 'Calm', description: 'Soothing female voice' },
+    { id: 'English_Deep-VoicedGentleman', name: 'Deep Gentleman', description: 'Rich, deep male voice' },
+    { id: 'English_WiseScholar', name: 'Scholar', description: 'Thoughtful, intellectual' },
+    { id: 'English_ConfidentWoman', name: 'Confident', description: 'Strong, assured female' },
+  ];
+
+  // Conversational AI Chat State
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const chatEndRef = useRef(null);
+
   // Editor ref for WYSIWYG formatting
-  const editorRef = React.useRef(null);
-  const selectionToolbarRef = React.useRef(null);
+  const editorRef = useRef(null);
+  const selectionToolbarRef = useRef(null);
 
   // Font selection state
-  const [selectedFont, setSelectedFont] = useState('Garamond');
+  const [selectedFont, setSelectedFont] = useState('Spectral');
 
-  // Available fonts
+  // Available fonts - Premium literary typography
   const fonts = [
-    { name: 'Garamond', family: 'EB Garamond, Garamond, serif' },
-    { name: 'Baskerville', family: 'Libre Baskerville, Baskerville, serif' },
-    { name: 'Crimson', family: 'Crimson Text, Georgia, serif' },
-    { name: 'Lora', family: 'Lora, Georgia, serif' },
-    { name: 'Merriweather', family: 'Merriweather, Georgia, serif' },
-    { name: 'Georgia', family: 'Georgia, serif' },
-    { name: 'Times New Roman', family: 'Times New Roman, Times, serif' },
+    { name: 'Spectral', family: "'Spectral', Georgia, serif", description: 'Optimized for long-form reading' },
+    { name: 'Cormorant', family: "'Cormorant Garamond', Garamond, serif", description: 'Elegant, high-contrast display' },
+    { name: 'Alegreya', family: "'Alegreya', Georgia, serif", description: 'Award-winning, excellent rhythm' },
+    { name: 'Source Serif', family: "'Source Serif 4', Georgia, serif", description: 'Variable, exceptional readability' },
+    { name: 'Literata', family: "'Literata', Georgia, serif", description: 'Designed for Google Books' },
+    { name: 'Playfair', family: "'Playfair Display', Georgia, serif", description: 'Dramatic headlines & body' },
+    { name: 'Fraunces', family: "'Fraunces', Georgia, serif", description: 'Wonky, expressive soft serif' },
   ];
 
   // Initialize authentication and load user data
@@ -854,6 +879,147 @@ function HemingwaysDesk() {
     }
   };
 
+  // Text-to-Speech Functions
+  const handleReadAloud = async (text) => {
+    if (!text) return;
+    
+    setTtsLoading(true);
+    setTtsError(null);
+    setShowTtsPlayer(true);
+    
+    try {
+      const response = await fetch('/api/tts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          text: text,
+          voice: selectedVoice
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to generate speech');
+      }
+
+      const data = await response.json();
+      
+      if (data.audioUrl) {
+        setTtsAudioUrl(data.audioUrl);
+        // Auto-play when ready
+        if (audioRef.current) {
+          audioRef.current.src = data.audioUrl;
+          audioRef.current.play();
+          setTtsPlaying(true);
+        }
+      } else {
+        throw new Error('No audio URL received');
+      }
+    } catch (error) {
+      console.error('TTS error:', error);
+      setTtsError(error.message);
+    } finally {
+      setTtsLoading(false);
+    }
+  };
+
+  const toggleTtsPlayback = () => {
+    if (audioRef.current) {
+      if (ttsPlaying) {
+        audioRef.current.pause();
+        setTtsPlaying(false);
+      } else {
+        audioRef.current.play();
+        setTtsPlaying(true);
+      }
+    }
+  };
+
+  const closeTtsPlayer = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = '';
+    }
+    setShowTtsPlayer(false);
+    setTtsAudioUrl(null);
+    setTtsPlaying(false);
+    setTtsError(null);
+  };
+
+  // Read entire essay aloud
+  const handleReadEssayAloud = () => {
+    const textContent = getTextContent(essay);
+    if (textContent.trim()) {
+      handleReadAloud(textContent);
+    }
+  };
+
+  // Conversational AI Chat Functions
+  const handleChatSubmit = async () => {
+    if (!chatInput.trim()) return;
+    
+    const userMessage = chatInput.trim();
+    setChatInput('');
+    setChatMessages(prev => [...prev, { role: 'user', content: userMessage }]);
+    setChatLoading(true);
+    
+    try {
+      const response = await fetch('/api/ai-chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          message: userMessage,
+          essay: essay,
+          essayTitle: essayTitle,
+          chatHistory: chatMessages.slice(-10) // Last 10 messages for context
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to get AI response');
+      }
+
+      const data = await response.json();
+      
+      setChatMessages(prev => [...prev, { 
+        role: 'assistant', 
+        content: data.response,
+        suggestions: data.suggestions || []
+      }]);
+    } catch (error) {
+      console.error('Chat error:', error);
+      setChatMessages(prev => [...prev, { 
+        role: 'assistant', 
+        content: 'Sorry, I encountered an error. Please try again.',
+        isError: true
+      }]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const applyChatSuggestion = (suggestion) => {
+    if (suggestion.original && suggestion.replacement !== undefined) {
+      const updatedEssay = essay.replace(suggestion.original, suggestion.replacement);
+      setEssay(updatedEssay);
+      setUnsavedChanges(true);
+      if (editorRef.current) {
+        editorRef.current.innerHTML = updatedEssay;
+      }
+    }
+  };
+
+  // Scroll chat to bottom when new messages arrive
+  useEffect(() => {
+    if (chatEndRef.current) {
+      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chatMessages]);
+
   // Highlight text in the editor
   const highlightTextInEditor = (textToHighlight, isParagraph = false) => {
     if (!editorRef.current || !textToHighlight) return;
@@ -988,10 +1154,10 @@ function HemingwaysDesk() {
   // Show authentication screen if not logged in
   if (!user) {
     return loading ? (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex items-center justify-center">
+      <div className="min-h-screen bg-parchment-100 dark:bg-ink-900 flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-4 border-indigo-200 border-t-indigo-600 mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-400 dark:text-gray-500">Loading...</p>
+          <div className="animate-spin rounded-full h-16 w-16 border-4 border-amber-200 border-t-amber-600 mx-auto mb-4"></div>
+          <p className="text-ink-600 dark:text-parchment-400" style={{ fontFamily: 'var(--font-ui)' }}>Loading...</p>
         </div>
       </div>
     ) : (
@@ -1000,26 +1166,26 @@ function HemingwaysDesk() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950 flex transition-colors">
+    <div className="min-h-screen bg-parchment-100 dark:bg-ink-900 flex transition-colors font-ui" style={{ fontFamily: 'var(--font-ui)' }}>
       {/* Sidebar */}
       {/* Backdrop for mobile sidebar */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          className="fixed inset-0 bg-ink-900/50 z-40 md:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      <div className={`${sidebarOpen ? 'w-[85vw] sm:w-80' : 'w-0'} fixed md:relative inset-y-0 left-0 z-50 transition-all duration-300 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm border-r border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden`}>
+      <div className={`${sidebarOpen ? 'w-[85vw] sm:w-80' : 'w-0'} fixed md:relative inset-y-0 left-0 z-50 transition-all duration-300 bg-parchment-50/95 dark:bg-ink-800/95 backdrop-blur-sm border-r border-parchment-300 dark:border-ink-700 flex flex-col overflow-hidden`}>
         {/* Sidebar Header */}
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+        <div className="p-4 border-b border-parchment-300 dark:border-ink-700">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100">Your Essays</h2>
+            <h2 className="text-lg font-bold text-ink-800 dark:text-parchment-100" style={{ fontFamily: 'var(--font-ui)' }}>Your Essays</h2>
             <div className="flex items-center gap-2">
               <DarkModeToggle />
               <button
                 onClick={() => setSidebarOpen(false)}
-                className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
+                className="text-ink-500 dark:text-parchment-400 hover:text-ink-700 dark:hover:text-parchment-200 transition-colors p-1 hover:bg-parchment-200 dark:hover:bg-ink-700 rounded"
                 title="Close sidebar"
               >
                 <X size={20} />
@@ -1028,7 +1194,7 @@ function HemingwaysDesk() {
           </div>
           <button
             onClick={handleNewEssay}
-            className="w-full bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2"
+            className="w-full bg-gradient-to-r from-amber-500 to-amber-600 text-white px-4 py-2.5 rounded-lg font-semibold hover:from-amber-600 hover:to-amber-700 transition-all shadow-literary hover:shadow-literary-lg flex items-center justify-center gap-2"
           >
             <PlusCircle size={18} />
             New Essay
@@ -1291,18 +1457,18 @@ function HemingwaysDesk() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col">
         {/* Header */}
-        <header className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-2.5 sm:p-3 md:p-4 flex flex-col md:flex-row items-start md:items-center justify-between shadow-sm gap-2">
+        <header className="bg-parchment-50/90 dark:bg-ink-800/90 backdrop-blur-sm border-b border-parchment-300 dark:border-ink-700 p-2.5 sm:p-3 md:p-4 flex flex-col md:flex-row items-start md:items-center justify-between shadow-literary gap-2">
           <div className="flex items-center gap-2 md:gap-3 w-full md:w-auto">
             {!sidebarOpen && (
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="text-gray-600 dark:text-gray-400 hover:text-indigo-600 transition-colors"
+                className="text-ink-600 dark:text-parchment-400 hover:text-amber-600 transition-colors"
               >
                 <Menu size={24} />
               </button>
             )}
-            <FileText className="text-indigo-600" size={20} />
-            <h1 className="text-base sm:text-lg md:text-2xl font-serif font-bold text-gray-800 dark:text-gray-100">
+            <BookOpen className="text-amber-600" size={22} />
+            <h1 className="text-base sm:text-lg md:text-2xl font-bold text-ink-800 dark:text-parchment-100" style={{ fontFamily: "'Playfair Display', serif" }}>
               Hemingway's Desk
             </h1>
           </div>
@@ -1372,17 +1538,17 @@ function HemingwaysDesk() {
             </div>
             <button
               onClick={() => setShowAIPanel(!showAIPanel)}
-              className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2"
+              className="bg-gradient-to-r from-amber-500 to-amber-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:from-amber-600 hover:to-amber-700 transition-all shadow-literary hover:shadow-literary-lg flex items-center gap-1 md:gap-2"
             >
-              <Zap size={14} className="md:hidden" />
-              <Zap size={18} className="hidden md:block" />
-              <span className="hidden sm:inline">AI Assistant</span>
+              <Sparkles size={14} className="md:hidden" />
+              <Sparkles size={18} className="hidden md:block" />
+              <span className="hidden sm:inline">AI Partner</span>
               <span className="sm:hidden">AI</span>
             </button>
             <button
               onClick={() => handleSaveEssay(currentEssay?.folder || 'drafts')}
               disabled={saving}
-              className="bg-indigo-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-indigo-700 disabled:bg-gray-400 transition-all shadow-md hover:shadow-lg flex items-center gap-1 md:gap-2"
+              className="bg-teal-600 text-white px-2 md:px-4 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-teal-700 disabled:bg-ink-400 transition-all shadow-literary hover:shadow-literary-lg flex items-center gap-1 md:gap-2"
             >
               <Save size={14} className="md:hidden" />
               <Save size={18} className="hidden md:block" />
@@ -1390,7 +1556,7 @@ function HemingwaysDesk() {
             </button>
             <button
               onClick={handleSignOut}
-              className="bg-red-500 text-white px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-red-600 transition-all shadow-md hover:shadow-lg flex items-center gap-1"
+              className="bg-ink-600 dark:bg-ink-500 text-parchment-100 px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-ink-700 dark:hover:bg-ink-400 transition-all shadow-literary flex items-center gap-1"
               title="Sign Out"
             >
               <LogOut size={14} className="md:hidden" />
@@ -1403,7 +1569,7 @@ function HemingwaysDesk() {
         {/* Content Area */}
         <div className="flex-1 flex flex-col">
           {/* Essay Metadata */}
-          <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-2 md:p-4">
+          <div className="bg-parchment-50/60 dark:bg-ink-800/60 backdrop-blur-sm border-b border-parchment-300 dark:border-ink-700 p-2 md:p-4">
             <div className="grid grid-cols-12 gap-2 md:gap-3">
               <div className="col-span-2 md:col-span-1">
                 <input
@@ -1412,7 +1578,7 @@ function HemingwaysDesk() {
                   placeholder="Vol"
                   value={essayVolume}
                   onChange={(e) => setEssayVolume(e.target.value)}
-                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs md:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-parchment-300 dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-xs md:text-sm bg-parchment-50 dark:bg-ink-700 text-ink-800 dark:text-parchment-100"
                 />
                 <datalist id="volumeOptions">
                   {Array.from({ length: 25 }, (_, i) => i + 1).map(num => (
@@ -1427,7 +1593,7 @@ function HemingwaysDesk() {
                   placeholder="Num"
                   value={essayNumber}
                   onChange={(e) => setEssayNumber(e.target.value)}
-                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs md:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-parchment-300 dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-xs md:text-sm bg-parchment-50 dark:bg-ink-700 text-ink-800 dark:text-parchment-100"
                 />
                 <datalist id="numberOptions">
                   {Array.from({ length: 100 }, (_, i) => i + 1).map(num => (
@@ -1441,7 +1607,7 @@ function HemingwaysDesk() {
                   placeholder="Title"
                   value={essayTitle}
                   onChange={(e) => setEssayTitle(e.target.value)}
-                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs md:text-sm font-medium bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-parchment-300 dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-xs md:text-sm font-medium bg-parchment-50 dark:bg-ink-700 text-ink-800 dark:text-parchment-100"
                 />
               </div>
               <div className="col-span-12 md:col-span-4">
@@ -1450,7 +1616,7 @@ function HemingwaysDesk() {
                   placeholder="Subtitle (optional)"
                   value={essaySubtitle}
                   onChange={(e) => setEssaySubtitle(e.target.value)}
-                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs md:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  className="w-full px-2 md:px-3 py-1.5 md:py-2 border border-parchment-300 dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-xs md:text-sm bg-parchment-50 dark:bg-ink-700 text-ink-800 dark:text-parchment-100"
                 />
               </div>
             </div>
@@ -1461,15 +1627,15 @@ function HemingwaysDesk() {
             {/* Editor */}
             <div className="flex-1 p-2 sm:p-4 md:p-6 flex flex-col">
               {/* Formatting Toolbar */}
-              <div className="mb-2 sm:mb-3 flex flex-wrap items-center gap-1 md:gap-2 p-1.5 sm:p-2 bg-white/60 dark:bg-gray-800/60 rounded-lg border border-gray-200 dark:border-gray-600">
+              <div className="mb-2 sm:mb-3 flex flex-wrap items-center gap-1 md:gap-2 p-1.5 sm:p-2 bg-parchment-50/60 dark:bg-ink-800/60 rounded-lg border border-parchment-300 dark:border-ink-600">
                 {/* Font Selector */}
-                <div className="flex items-center gap-1.5 mr-1 md:mr-2 pr-2 md:pr-3 border-r border-gray-300 dark:border-gray-600">
-                  <Type size={16} className="text-gray-500 dark:text-gray-400 md:hidden" />
-                  <Type size={18} className="text-gray-500 dark:text-gray-400 hidden md:block" />
+                <div className="flex items-center gap-1.5 mr-1 md:mr-2 pr-2 md:pr-3 border-r border-parchment-400 dark:border-ink-600">
+                  <Type size={16} className="text-ink-500 dark:text-parchment-400 md:hidden" />
+                  <Type size={18} className="text-ink-500 dark:text-parchment-400 hidden md:block" />
                   <select
                     value={selectedFont}
                     onChange={(e) => setSelectedFont(e.target.value)}
-                    className="text-xs md:text-sm py-1 px-1.5 md:px-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-gray-700 dark:text-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none cursor-pointer"
+                    className="text-xs md:text-sm py-1 px-1.5 md:px-2 bg-parchment-50 dark:bg-ink-700 border border-parchment-300 dark:border-ink-600 rounded text-ink-700 dark:text-parchment-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none cursor-pointer"
                     title="Select font"
                   >
                     {fonts.map(font => (
@@ -1538,10 +1704,11 @@ function HemingwaysDesk() {
                   saveSelection();
                 }}
                 placeholder="Begin writing..."
-                className="flex-1 w-full p-3 sm:p-4 md:p-6 border border-gray-300 dark:border-gray-600 rounded-lg md:rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-gray-800 dark:text-gray-100 leading-relaxed text-[15px] sm:text-base md:text-lg bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-inner outline-none overflow-y-auto"
+                className="flex-1 w-full p-4 sm:p-6 md:p-8 border border-parchment-300 dark:border-ink-600 rounded-xl md:rounded-2xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 resize-none text-ink-800 dark:text-parchment-100 leading-relaxed text-[16px] sm:text-lg md:text-xl bg-parchment-50/90 dark:bg-ink-800/90 backdrop-blur-sm shadow-literary outline-none overflow-y-auto editor-paper"
                 style={{
-                  fontFamily: fonts.find(f => f.name === selectedFont)?.family || "'EB Garamond', Garamond, serif",
-                  lineHeight: '1.75'
+                  fontFamily: fonts.find(f => f.name === selectedFont)?.family || "'Spectral', Georgia, serif",
+                  lineHeight: '1.85',
+                  letterSpacing: '0.01em'
                 }}
                 suppressContentEditableWarning={true}
               />
@@ -1643,6 +1810,15 @@ function HemingwaysDesk() {
                           <Zap size={11} />
                           Ask AI
                         </button>
+                        <button
+                          onClick={() => handleReadAloud(selectedText)}
+                          disabled={ttsLoading}
+                          className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-medium transition-colors flex items-center gap-1 disabled:opacity-50"
+                          title="Read aloud"
+                        >
+                          <Volume2 size={11} />
+                          {ttsLoading ? '...' : 'Read'}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1650,101 +1826,228 @@ function HemingwaysDesk() {
               )}
             </div>
 
-            {/* AI Suggestions Panel - Fixed scrolling and improved UI */}
+            {/* AI Assistant Panel - Conversational Chat + Smart Edit */}
             {showAIPanel && (
               <div className="fixed md:relative inset-0 md:inset-auto md:w-[450px] z-50 md:z-40 border-l border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 md:bg-white/95 md:dark:bg-gray-800/95 backdrop-blur-sm flex flex-col h-full panel-enter">
-                {/* Panel Header - Fixed at top */}
-                <div className="flex-shrink-0 p-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/30 dark:to-purple-900/30">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
-                      <Zap className="text-indigo-600 animate-pulse" size={20} />
-                      AI Assistant
+                {/* Panel Header with Tabs */}
+                <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-700">
+                  {/* Header */}
+                  <div className="p-4 pb-2 flex items-center justify-between">
+                    <h3 className="font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+                      <Sparkles className="text-amber-500" size={20} />
+                      AI Writing Partner
                     </h3>
                     <button
                       onClick={() => setShowAIPanel(false)}
-                      className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors rounded-lg p-1 hover:bg-gray-100 dark:hover:bg-gray-700"
+                      className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors rounded-lg p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
                     >
-                      <X size={20} />
+                      <X size={18} />
                     </button>
                   </div>
 
-                  {/* Unified Smart Edit Button */}
-                  <div className="mb-3">
+                  {/* Tab Switcher */}
+                  <div className="px-4 pb-3 flex gap-2">
                     <button
-                      onClick={() => handleGetAISuggestions('smartEdit')}
-                      disabled={aiLoading}
-                      className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-4 py-2.5 rounded-lg text-sm font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2 group"
+                      onClick={() => setActiveSuggestionType('chat')}
+                      className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${
+                        activeSuggestionType === 'chat'
+                          ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 shadow-sm'
+                          : 'bg-gray-100 dark:bg-gray-700/50 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
+                      }`}
                     >
-                      <Zap size={18} className="group-hover:rotate-12 transition-transform" />
-                      Smart Edit - Complete Analysis
+                      <MessageCircle size={16} />
+                      Chat
                     </button>
-                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 text-center">
-                      Comprehensive editing: words, punctuation, structure & style
-                    </p>
+                    <button
+                      onClick={() => setActiveSuggestionType('smartEdit')}
+                      className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${
+                        activeSuggestionType === 'smartEdit' || activeSuggestionType === 'wordCutting' || activeSuggestionType === 'additions' || activeSuggestionType === 'paragraphs' || activeSuggestionType === 'styleGuide'
+                          ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 shadow-sm'
+                          : 'bg-gray-100 dark:bg-gray-700/50 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
+                      }`}
+                    >
+                      <Zap size={16} />
+                      Smart Edit
+                    </button>
                   </div>
 
-                  {/* Individual Analysis Options */}
-                  <div className="space-y-2">
-                    <div className="flex gap-2 flex-wrap">
+                  {/* Smart Edit Controls - Only shown when Smart Edit tab is active */}
+                  {(activeSuggestionType === 'smartEdit' || activeSuggestionType === 'wordCutting' || activeSuggestionType === 'additions' || activeSuggestionType === 'paragraphs' || activeSuggestionType === 'styleGuide') && (
+                    <div className="px-4 pb-4 space-y-3 bg-gradient-to-r from-indigo-50/50 to-purple-50/50 dark:from-indigo-900/20 dark:to-purple-900/20">
                       <button
-                        onClick={() => handleGetAISuggestions('wordCutting')}
-                        disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                          activeSuggestionType === 'wordCutting'
-                            ? 'bg-red-600 text-white shadow-md'
-                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
-                        }`}
+                        onClick={() => handleGetAISuggestions('smartEdit')}
+                        disabled={aiLoading}
+                        className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-4 py-2.5 rounded-lg text-sm font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2 group"
                       >
-                        Cuts {comprehensiveSuggestions?.suggestions && '•'}
+                        <Zap size={18} className="group-hover:rotate-12 transition-transform" />
+                        Run Complete Analysis
                       </button>
-                      <button
-                        onClick={() => handleGetAISuggestions('additions')}
-                        disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                          activeSuggestionType === 'additions'
-                            ? 'bg-green-600 text-white shadow-md'
-                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-green-50 dark:hover:bg-green-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
-                        }`}
-                      >
-                        Additions {comprehensiveSuggestions?.suggestions && '•'}
-                      </button>
-                      <button
-                        onClick={() => handleGetAISuggestions('paragraphs')}
-                        disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                          activeSuggestionType === 'paragraphs'
-                            ? 'bg-amber-600 text-white shadow-md'
-                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-amber-50 dark:hover:bg-amber-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
-                        }`}
-                      >
-                        Structure {comprehensiveSuggestions?.suggestions && '•'}
-                      </button>
-                      <button
-                        onClick={() => handleGetAISuggestions('styleGuide')}
-                        disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 ${
-                          activeSuggestionType === 'styleGuide'
-                            ? 'bg-purple-600 text-white shadow-md'
-                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-purple-900/20 border border-gray-200 dark:border-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
-                        }`}
-                      >
-                        Style {comprehensiveSuggestions?.suggestions && '•'}
-                      </button>
+                      <div className="flex gap-2 flex-wrap">
+                        <button
+                          onClick={() => handleGetAISuggestions('wordCutting')}
+                          disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            activeSuggestionType === 'wordCutting'
+                              ? 'bg-red-600 text-white'
+                              : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 disabled:opacity-50'
+                          }`}
+                        >
+                          Cuts
+                        </button>
+                        <button
+                          onClick={() => handleGetAISuggestions('additions')}
+                          disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            activeSuggestionType === 'additions'
+                              ? 'bg-green-600 text-white'
+                              : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 disabled:opacity-50'
+                          }`}
+                        >
+                          Additions
+                        </button>
+                        <button
+                          onClick={() => handleGetAISuggestions('paragraphs')}
+                          disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            activeSuggestionType === 'paragraphs'
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 disabled:opacity-50'
+                          }`}
+                        >
+                          Structure
+                        </button>
+                        <button
+                          onClick={() => handleGetAISuggestions('styleGuide')}
+                          disabled={aiLoading || !comprehensiveSuggestions?.suggestions}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            activeSuggestionType === 'styleGuide'
+                              ? 'bg-purple-600 text-white'
+                              : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 disabled:opacity-50'
+                          }`}
+                        >
+                          Style
+                        </button>
+                      </div>
                     </div>
-                    {comprehensiveSuggestions?.suggestions ? (
-                      <p className="text-[10px] text-green-600 dark:text-green-400 text-center">
-                        ✓ Smart Edit results loaded - click buttons to filter
-                      </p>
-                    ) : (
-                      <p className="text-[10px] text-gray-500 dark:text-gray-400 text-center">
-                        Run Smart Edit first to enable filters
-                      </p>
-                    )}
-                  </div>
+                  )}
                 </div>
 
-                {/* Suggestions Content - Scrollable independently */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 suggestion-scroll" style={{ maxHeight: 'calc(100vh - 250px)' }}>
+                {/* Chat Interface - Only shown when Chat tab is active */}
+                {activeSuggestionType === 'chat' && (
+                  <div className="flex-1 flex flex-col overflow-hidden">
+                    {/* Chat Messages */}
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4 suggestion-scroll">
+                      {chatMessages.length === 0 ? (
+                        <div className="text-center py-8">
+                          <MessageCircle className="mx-auto text-gray-300 dark:text-gray-600 mb-4" size={48} />
+                          <p className="text-gray-600 dark:text-gray-400 font-medium mb-2">Chat with your AI writing partner</p>
+                          <p className="text-sm text-gray-500 dark:text-gray-500 mb-4">Ask questions, get feedback, or request specific edits</p>
+                          <div className="flex flex-wrap gap-2 justify-center">
+                            {[
+                              'How can I improve my opening?',
+                              'Make this more concise',
+                              'Check for passive voice',
+                              'Suggest a better title'
+                            ].map((prompt, idx) => (
+                              <button
+                                key={idx}
+                                onClick={() => {
+                                  setChatInput(prompt);
+                                }}
+                                className="text-xs px-3 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-full hover:bg-amber-100 dark:hover:bg-amber-900/30 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
+                              >
+                                {prompt}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        chatMessages.map((msg, idx) => (
+                          <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                            <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                              msg.role === 'user'
+                                ? 'bg-amber-500 text-white rounded-br-md'
+                                : msg.isError
+                                  ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 rounded-bl-md'
+                                  : 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded-bl-md'
+                            }`}>
+                              <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                              
+                              {/* Inline Suggestion Cards */}
+                              {msg.suggestions && msg.suggestions.length > 0 && (
+                                <div className="mt-3 space-y-2 pt-3 border-t border-gray-200 dark:border-gray-600">
+                                  <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Suggested edits:</p>
+                                  {msg.suggestions.map((suggestion, sIdx) => (
+                                    <div key={sIdx} className="bg-white dark:bg-gray-800 rounded-lg p-3 border border-gray-200 dark:border-gray-600 shadow-sm">
+                                      <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">Original:</div>
+                                      <div className="text-sm text-gray-700 dark:text-gray-300 mb-2 line-through opacity-60">{suggestion.original}</div>
+                                      <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">Replacement:</div>
+                                      <div className="text-sm text-green-700 dark:text-green-400 mb-2 font-medium">{suggestion.replacement}</div>
+                                      {suggestion.reason && (
+                                        <div className="text-xs text-gray-500 dark:text-gray-400 italic mb-2">{suggestion.reason}</div>
+                                      )}
+                                      <button
+                                        onClick={() => applyChatSuggestion(suggestion)}
+                                        className="w-full py-1.5 px-3 bg-green-500 hover:bg-green-600 text-white text-xs font-semibold rounded-md transition-colors flex items-center justify-center gap-1"
+                                      >
+                                        <Check size={12} />
+                                        Apply Edit
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                      {chatLoading && (
+                        <div className="flex justify-start">
+                          <div className="bg-gray-100 dark:bg-gray-700 rounded-2xl rounded-bl-md px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <div className="flex gap-1">
+                                <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
+                                <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                                <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      <div ref={chatEndRef} />
+                    </div>
+
+                    {/* Chat Input */}
+                    <div className="flex-shrink-0 p-4 border-t border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={chatInput}
+                          onChange={(e) => setChatInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              handleChatSubmit();
+                            }
+                          }}
+                          placeholder="Ask about your essay..."
+                          className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 border-0 rounded-xl text-sm text-gray-800 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                        <button
+                          onClick={handleChatSubmit}
+                          disabled={!chatInput.trim() || chatLoading}
+                          className="p-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          <Send size={18} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Suggestions Content - Only shown in Smart Edit mode */}
+                {activeSuggestionType !== 'chat' && (
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 suggestion-scroll" style={{ maxHeight: 'calc(100vh - 300px)' }}>
                   {aiLoading && (
                     <div className="flex flex-col items-center justify-center py-12">
                       <div className="relative">
@@ -2181,24 +2484,87 @@ function HemingwaysDesk() {
                   {!aiLoading && !aiError && !aiSuggestions && (
                     <div className="text-center py-12">
                       <Zap className="mx-auto text-gray-300 mb-4" size={48} />
-                      <p className="text-gray-500 dark:text-gray-400 dark:text-gray-500 text-sm">
-                        Click a button above to get AI suggestions
+                      <p className="text-gray-500 dark:text-gray-400 text-sm">
+                        Click "Run Complete Analysis" to get AI suggestions
                       </p>
                     </div>
                   )}
                 </div>
+                )}
               </div>
             )}
           </div>
 
-          {/* User Info */}
-          <div className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border-t border-gray-200 dark:border-gray-700 p-2 md:p-4">
-            <div className="flex items-center gap-2">
-              <User size={16} className="text-indigo-600 md:hidden" />
-              <User size={18} className="text-indigo-600 hidden md:block" />
-              <span className="text-xs md:text-sm text-gray-600 dark:text-gray-400">
-                Signed in as: <span className="font-medium">{user.email}</span>
-              </span>
+          {/* Reading Stats & User Info Footer */}
+          <div className="bg-parchment-100/80 dark:bg-ink-800/80 backdrop-blur-sm border-t border-parchment-300 dark:border-ink-700 p-2 md:p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Reading Stats */}
+              <div className="flex flex-wrap items-center gap-3 md:gap-6 text-xs text-ink-500 dark:text-parchment-400" style={{ fontFamily: 'var(--font-ui)' }}>
+                {/* Reading Time */}
+                <div className="flex items-center gap-1.5">
+                  <Clock size={14} className="text-amber-500" />
+                  <span>
+                    {Math.max(1, Math.ceil(getTextContent(essay).trim().split(/\s+/).filter(w => w).length / 200))} min read
+                  </span>
+                </div>
+                {/* Word Count */}
+                <div className="flex items-center gap-1.5">
+                  <BarChart3 size={14} className="text-teal-500" />
+                  <span>
+                    {getTextContent(essay).trim().split(/\s+/).filter(w => w).length} words
+                  </span>
+                  {showTargetWordCount && targetWordCount > 0 && (
+                    <span className={`ml-1 ${
+                      getTextContent(essay).trim().split(/\s+/).filter(w => w).length > targetWordCount 
+                        ? 'text-red-500' 
+                        : 'text-green-500'
+                    }`}>
+                      / {targetWordCount}
+                    </span>
+                  )}
+                </div>
+                {/* Character Count */}
+                <div className="hidden md:flex items-center gap-1.5">
+                  <span>{getTextContent(essay).length} chars</span>
+                </div>
+                {/* Sentence Count */}
+                <div className="hidden md:flex items-center gap-1.5">
+                  <span>
+                    {(getTextContent(essay).match(/[.!?]+/g) || []).length} sentences
+                  </span>
+                </div>
+                {/* Flesch Reading Ease (simplified) */}
+                <div className="hidden lg:flex items-center gap-1.5">
+                  <span title="Flesch Reading Ease Score (higher = easier to read)">
+                    {(() => {
+                      const text = getTextContent(essay);
+                      const words = text.trim().split(/\s+/).filter(w => w).length || 1;
+                      const sentences = (text.match(/[.!?]+/g) || []).length || 1;
+                      const syllables = text.toLowerCase().replace(/[^a-z]/g, '').length / 3; // rough estimate
+                      const score = Math.round(206.835 - 1.015 * (words / sentences) - 84.6 * (syllables / words));
+                      const clampedScore = Math.max(0, Math.min(100, score)) || 0;
+                      return `Readability: ${clampedScore}`;
+                    })()}
+                  </span>
+                </div>
+              </div>
+              
+              {/* User Info */}
+              <div className="flex items-center gap-2">
+                <User size={14} className="text-amber-500" />
+                <span className="text-xs text-ink-500 dark:text-parchment-400" style={{ fontFamily: 'var(--font-ui)' }}>
+                  {user.email}
+                </span>
+                {/* Read Aloud Button */}
+                <button
+                  onClick={handleReadEssayAloud}
+                  disabled={ttsLoading || !essay.trim()}
+                  className="ml-2 p-1.5 text-ink-400 hover:text-amber-500 dark:text-parchment-500 dark:hover:text-amber-400 transition-colors disabled:opacity-50"
+                  title="Read essay aloud"
+                >
+                  <Volume2 size={16} />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -2206,6 +2572,82 @@ function HemingwaysDesk() {
 
       {/* Dark Mode Toggle */}
       <DarkModeToggle />
+
+      {/* Hidden Audio Element */}
+      <audio
+        ref={audioRef}
+        onEnded={() => setTtsPlaying(false)}
+        onError={() => {
+          setTtsError('Failed to play audio');
+          setTtsPlaying(false);
+        }}
+      />
+
+      {/* Floating TTS Audio Player */}
+      {showTtsPlayer && (
+        <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50 animate-in fade-in slide-in-from-bottom-4 duration-300">
+          <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 p-4 min-w-[320px] max-w-md">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <div className={`p-2 rounded-full ${ttsPlaying ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-gray-100 dark:bg-gray-700'}`}>
+                  <Volume2 size={18} className={ttsPlaying ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'} />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+                    {ttsLoading ? 'Generating speech...' : ttsPlaying ? 'Now playing' : 'Ready to play'}
+                  </p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {ttsVoices.find(v => v.id === selectedVoice)?.name || 'Storyteller'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={closeTtsPlayer}
+                className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
+              >
+                <X size={16} className="text-gray-500 dark:text-gray-400" />
+              </button>
+            </div>
+
+            {ttsError ? (
+              <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3 mb-3">
+                <p className="text-sm text-red-700 dark:text-red-400">{ttsError}</p>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3">
+                {ttsLoading ? (
+                  <div className="flex-1 flex items-center justify-center py-2">
+                    <div className="animate-spin rounded-full h-8 w-8 border-3 border-amber-400 border-t-transparent"></div>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      onClick={toggleTtsPlayback}
+                      disabled={!ttsAudioUrl}
+                      className="p-3 bg-amber-500 hover:bg-amber-600 text-white rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {ttsPlaying ? <Pause size={20} /> : <Play size={20} />}
+                    </button>
+                    <div className="flex-1">
+                      <select
+                        value={selectedVoice}
+                        onChange={(e) => setSelectedVoice(e.target.value)}
+                        className="w-full text-sm py-2 px-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none cursor-pointer"
+                      >
+                        {ttsVoices.map(voice => (
+                          <option key={voice.id} value={voice.id}>
+                            {voice.name} - {voice.description}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
