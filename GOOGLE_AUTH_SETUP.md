@@ -35,7 +35,7 @@ https://YOUR-PROJECT-ID.supabase.co/auth/v1/callback
 To find your Supabase project URL:
 - Go to your Supabase dashboard
 - Settings → API
-- Look for "Project URL" (e.g., `https://qxokfcjursuafzdyxdgs.supabase.co`)
+- Look for "Project URL" (e.g., `https://jvxarquncunczdviphou.supabase.co`)
 
 ## Step 3: Save Your Credentials
 

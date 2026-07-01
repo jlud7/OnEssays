@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
 
-// Your Supabase project credentials
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://qxokfcjursuafzdyxdgs.supabase.co'
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b2tmY2p1cnN1YWZ6ZHl4ZGdzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA2MzE2MTYsImV4cCI6MjA3NjIwNzYxNn0.KjvWf7hhaC25g7q63dNV2cKOxSyQUxXSK2twHtANhTg'
+// Your Supabase project credentials.
+// The publishable key is safe to expose in the browser — Row Level Security protects the data.
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://jvxarquncunczdviphou.supabase.co'
+const supabasePublishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_dsg7yYda0z5NmWUp-XJ6LA_LVcgVJnm'
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+export const supabase = createClient(supabaseUrl, supabasePublishableKey)
 
 // Database helper functions
 export const auth = {

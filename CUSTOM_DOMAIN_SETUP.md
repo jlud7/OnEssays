@@ -69,7 +69,7 @@ TTL: Automatic or 3600
    ```
 5. Under **Authorized redirect URIs**, you should have:
    ```
-   https://qxokfcjursuafzdyxdgs.supabase.co/auth/v1/callback
+   https://jvxarquncunczdviphou.supabase.co/auth/v1/callback
    ```
    (This stays the same - Supabase handles the OAuth callback)
 6. Click **Save**
@@ -112,7 +112,7 @@ If you want `hemingwaysdesk.com` to be the primary domain:
 
 **Before:**
 - URL: `https://your-project.vercel.app`
-- OAuth screen: "Continue to qxokfcjursuafzdyxdgs.supabase.co"
+- OAuth screen: "Continue to jvxarquncunczdviphou.supabase.co"
 
 **After:**
 - URL: `https://hemingwaysdesk.com`
